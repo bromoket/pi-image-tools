@@ -4,6 +4,7 @@ import { loadImageToolsConfig } from "./config.js";
 import { DebugLogger } from "./debug-logger.js";
 import { getErrorMessage } from "./errors.js";
 import { assertImageWithinByteLimit } from "./image-size.js";
+import { readClipboardText } from "./clipboard.js";
 import { registerImagePasteKeybindings } from "./keybindings.js";
 import type { ClipboardImage, PasteContext } from "./types.js";
 
@@ -155,7 +156,15 @@ export default function imageToolsExtension(pi: ExtensionAPI): void {
       const { readClipboardImage } = await loadModule<ClipboardModule>("clipboard", () => import("./clipboard.js"));
       const image = await readClipboardImage();
       if (!image) {
-        ctx.ui.notify("No image found in clipboard.", "warning");
+        // Graceful fallback: no image means the paste key should act like ordinary paste.
+        // Text (typically a file path) is inserted via the editor; Pi handles plain-text
+        // pastes natively, and an empty clipboard keeps the informative warning.
+        const text = await readClipboardText();
+        if (text) {
+          ctx.ui.pasteToEditor(text);
+          return;
+        }
+        ctx.ui.notify("No image or text found in clipboard.", "warning");
         return;
       }
 

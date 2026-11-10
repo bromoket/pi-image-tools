@@ -10,6 +10,9 @@ export interface ClipboardImage {
 export interface ClipboardModule {
   hasImage: () => boolean;
   getImageBinary: () => Promise<Array<number> | Uint8Array>;
+  /** Optional text surface of the native module, used by the paste fallback. */
+  hasText?: () => boolean;
+  getText?: () => Promise<string>;
 }
 
 export type PasteImageHandler = (ctx: PasteContext) => Promise<void>;
