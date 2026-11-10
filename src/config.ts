@@ -1,10 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { KeyId } from "@earendil-works/pi-tui";
 
 const CONFIG_FILE_NAME = "config.json";
+const AGENT_CONFIG_FILE_NAME = "pi-image-tools.json";
 const EXTENSION_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export interface ImageToolsShortcutConfig {
@@ -31,8 +33,27 @@ export function getExtensionRoot(): string {
   return EXTENSION_ROOT;
 }
 
+/** The Pi agent directory: PI_CODING_AGENT_DIR when set, else the canonical user location. */
+export function getAgentDirFallback(homedirFunc: () => string = homedir): string {
+  return process.env.PI_CODING_AGENT_DIR || join(homedirFunc(), ".pi", "agent");
+}
+
+/**
+ * Config candidates, most preferred first: the agent-directory root survives every `pi update`,
+ * unlike the package directory, whose files updates replace wholesale.
+ */
+export function getConfigCandidates(): string[] {
+  return [
+    join(getAgentDirFallback(), AGENT_CONFIG_FILE_NAME),
+    join(getExtensionRoot(), CONFIG_FILE_NAME),
+  ];
+}
+
 export function getConfigPath(): string {
-  return join(getExtensionRoot(), CONFIG_FILE_NAME);
+  for (const candidate of getConfigCandidates()) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return getConfigCandidates()[0];
 }
 
 function formatConfigPath(path: string, property: string): string {

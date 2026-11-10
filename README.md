@@ -16,13 +16,12 @@ Image attachment and preview extension for the **Pi coding agent**.
 
 ## Features
 
-- **Clipboard image attach** with `/paste-image` and keyboard shortcuts
-- **Recent image picker** for screenshots and cached clipboard images
-- **Inline preview rendering** in the TUI chat before the message is sent
-- **Cross-platform recent image discovery** for Windows, Linux, and macOS
-- **Multiple clipboard backends** with platform-specific fallbacks
-- **Recent-cache persistence** so clipboard images also appear in the recent picker
+- **Clipboard image attach** with configurable keyboard shortcuts (no commands)
+- **Inline preview rendering** in the TUI chat before and after the message is sent
+- **Cross-platform clipboard backends** with platform-specific fallbacks
+- **Recent-cache persistence** of clipboard images (backend retained for integrations)
 - **Terminal image safety** that preserves inline image protocol rows during width fitting
+- **Agent-directory configuration** that survives `pi update` (package-dir legacy fallback)
 
 ## Platform support
 
@@ -61,54 +60,10 @@ pi install git:github.com/MasuRii/pi-image-tools
 
 ## Usage
 
-### Commands
-
-#### Paste from clipboard
-
-```text
-/paste-image clipboard
-```
-
-or simply:
-
-```text
-/paste-image
-```
-
-This reads an image from your clipboard and queues it for attachment. A marker (`[󰈟 Image Attached]`) is inserted into your draft. When you send the message, the marker is removed and the image payload is attached.
-
-> Remove all markers from the draft before sending if you want to discard pending images.
-
-#### Paste from recent images
-
-```text
-/paste-image recent
-```
-
-This opens an interactive picker showing recent screenshots and cached clipboard images.
-
-Example entry:
-
-```text
-01. Screenshot 2026-03-02 142233.png • 2m ago • 412 KB • C:\Users\...\Pictures\Screenshots\...
-```
-
-Selecting an entry queues that image for your next message.
-
-### Keyboard shortcuts
-
-| Platform | Shortcuts |
-|----------|-----------|
-| Windows | `Ctrl+Alt+V`; `Alt+V` when Pi's built-in `app.clipboard.pasteImage` shortcut is disabled or rebound |
-| Linux / macOS | `Alt+V`, `Ctrl+Alt+V`; `Ctrl+V` when Pi's built-in `app.clipboard.pasteImage` shortcut is disabled or rebound |
-
-Pi's built-in image paste shortcut is not overridden by default. To keep the previous primary shortcut behavior without startup conflict warnings, disable the built-in binding manually in `~/.pi/agent/keybindings.json`:
-
-```json
-{
-  "app.clipboard.pasteImage": []
-}
-```
+1. Copy or cut an image anywhere, then press the paste shortcut below. If the clipboard holds an
+   image, it attaches to your next message and a preview renders in the chat. If it holds plain
+   text or a path, do nothing: Pi's native paste handles those.
+2. Send the message; the attached images are delivered to the model and previewed inline.
 
 ## Configuration
 
@@ -128,14 +83,16 @@ $env:PI_IMAGE_TOOLS_RECENT_DIRS = "C:\Users\me\Pictures\Screenshots;D:\Shares\Sc
 
 ### Runtime config
 
-A config file can be placed at the `pi-image-tools` package/install root next to `index.ts`. For npm-installed extensions this is the package directory under Pi's npm install area, for example:
+The preferred config file lives at the Pi agent-directory root and therefore survives every
+`pi update`:
 
 ```text
-~/.pi/agent/npm/node_modules/pi-image-tools/config.json
-$PI_CODING_AGENT_DIR/npm/node_modules/pi-image-tools/config.json when PI_CODING_AGENT_DIR is set
+~/.pi/agent/pi-image-tools.json
+$PI_CODING_AGENT_DIR/pi-image-tools.json when PI_CODING_AGENT_DIR is set
 ```
 
-For a local checkout or extension path, place `config.json` in that `pi-image-tools` directory.
+A `config.json` at the extension/package root is still honoured as a legacy fallback, but that
+location is wiped by package updates; use the agent-directory file instead.
 
 Starter template:
 

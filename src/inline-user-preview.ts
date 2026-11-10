@@ -456,13 +456,15 @@ export function registerInlineUserImagePreview(
   };
 
   const prepareSubmittedImagePreview = async (
-    event: { images?: unknown },
+    // before_agent_start is a union across Pi versions; only user events carry images, so
+    // inspect the shape instead of coupling to one release's event type.
+    event: unknown,
     cwd: string | undefined,
   ): Promise<{ imagePayloads: ImagePayload[]; previewItems: ImagePreviewItem[] } | undefined> => {
     try {
       setActiveTerminalImageSettingsCwd(cwd);
       applyPatch();
-      const imagePayloads = extractImagePayloadsFromContent(event.images);
+      const imagePayloads = extractImagePayloadsFromContent(isRecord(event) ? event.images : undefined);
       if (imagePayloads.length === 0) {
         return undefined;
       }

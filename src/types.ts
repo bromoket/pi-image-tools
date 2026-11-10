@@ -1,6 +1,6 @@
-import type { ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-export type PasteContext = ExtensionContext | ExtensionCommandContext;
+export type PasteContext = ExtensionContext;
 
 export interface ClipboardImage {
   bytes: Uint8Array;
@@ -14,7 +14,3 @@ export interface ClipboardModule {
 
 export type PasteImageHandler = (ctx: PasteContext) => Promise<void>;
 
-export interface PasteImageCommandHandlers {
-  fromClipboard: PasteImageHandler;
-  fromRecent: PasteImageHandler;
-}

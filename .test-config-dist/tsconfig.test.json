@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmit": false,
+    "noCheck": true,
+    "outDir": "/tmp/pi-image-tools-fork/.test-config-dist",
+    "rootDir": "/tmp/pi-image-tools-fork/",
+    "skipLibCheck": true
+  },
+  "include": [
+    "../src/config.ts"
+  ],
+  "exclude": [
+    "../node_modules",
+    "../.test-config-dist",
+    "../test"
+  ]
+}

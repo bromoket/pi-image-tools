@@ -416,8 +416,12 @@ test("non-image-capable terminal falls back to sixel on Linux", async () => {
 
 test("non-image-capable terminal on macOS skips sixel and degrades to native without crashing", async () => {
   const calls = [];
+  // Assert the cleared-environment capabilities inside the override window: the outer
+  // host may be image-capable, and withEnv restores its identity before the test body ends.
+  let clearedCapabilities;
   const items = await withTerminalEnv({}, async () => {
     resetCapabilitiesCache();
+    clearedCapabilities = getCapabilities();
     return buildPreviewItems([SAMPLE_IMAGE], {
       environment: {},
       platform: "darwin",
@@ -427,7 +431,7 @@ test("non-image-capable terminal on macOS skips sixel and degrades to native wit
   });
 
   assert.equal(items.length, 1);
-  assert.equal(getCapabilities().images, null);
+  assert.equal(clearedCapabilities.images, null);
   assert.equal(items[0].protocol, "native", "macOS platform gate must skip sixel");
   assert.equal(items[0].sixelSequence, undefined);
   assert.equal(calls.length, 0);

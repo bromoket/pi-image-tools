@@ -1,6 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-import { registerPasteImageCommand } from "./commands.js";
 import { loadImageToolsConfig } from "./config.js";
 import { DebugLogger } from "./debug-logger.js";
 import { getErrorMessage } from "./errors.js";
@@ -10,8 +9,6 @@ import type { ClipboardImage, PasteContext } from "./types.js";
 
 const IMAGE_ATTACHMENT_INDICATOR = "[󰈟 Image Attached]";
 const IMAGE_PREVIEW_CUSTOM_TYPE = "pi-image-tools-preview";
-const RECENT_IMAGE_ENV_VAR = "PI_IMAGE_TOOLS_RECENT_DIRS";
-const RECENT_IMAGE_CACHE_DIR_ENV_VAR = "PI_IMAGE_TOOLS_RECENT_CACHE_DIR";
 
 type ImagePayload = {
   type: "image";
@@ -24,7 +21,6 @@ interface PendingImage extends ImagePayload {}
 type ClipboardModule = typeof import("./clipboard.js");
 type ImagePreviewModule = typeof import("./image-preview.js");
 type InlineUserPreviewModule = typeof import("./inline-user-preview.js");
-type RecentImagesModule = typeof import("./recent-images.js");
 
 const lazyModules = new Map<string, Promise<unknown>>();
 const imagePreviewDisplayRegistrations = new WeakSet<ExtensionAPI>();
@@ -107,26 +103,11 @@ function removeAttachmentIndicators(text: string): string {
   return withoutMarkers.replace(/\n{3,}/g, "\n\n").trim();
 }
 
-async function cacheImageForRecentPicker(ctx: PasteContext, image: ClipboardImage): Promise<void> {
-  try {
-    const { persistImageToRecentCache } = await loadModule<RecentImagesModule>("recent-images", () => import("./recent-images.js"));
-    persistImageToRecentCache(image);
-  } catch (error) {
-    if (ctx.hasUI) {
-      ctx.ui.notify(
-        `Image attached, but failed to cache for /paste-image recent: ${getErrorMessage(error)}`,
-        "warning",
-      );
-    }
-  }
-}
-
 function queueImageAttachment(
   ctx: PasteContext,
   pendingImages: PendingImage[],
   image: ClipboardImage,
   successMessage: string,
-  options: { cacheForRecentPicker?: boolean } = {},
 ): void {
   pendingImages.push({
     type: "image",
@@ -134,67 +115,12 @@ function queueImageAttachment(
     mimeType: image.mimeType,
   });
 
-  if (options.cacheForRecentPicker) {
-    void cacheImageForRecentPicker(ctx, image);
-  }
-
   if (!ctx.hasUI) {
     return;
   }
 
   ctx.ui.pasteToEditor(`${IMAGE_ATTACHMENT_INDICATOR} `);
   ctx.ui.notify(successMessage, "info");
-}
-
-function buildRecentImageEmptyStateMessage(
-  searchedDirectories: readonly string[],
-  cacheDirectory: string,
-): string {
-  const searched =
-    searchedDirectories.length > 0
-      ? searchedDirectories.join("; ")
-      : "No directories configured";
-
-  return [
-    `No recent images found. Searched: ${searched}`,
-    `Clipboard-pasted images are cached in: ${cacheDirectory}`,
-    `Set ${RECENT_IMAGE_ENV_VAR} to a semicolon-separated list of directories to override defaults.`,
-    `Set ${RECENT_IMAGE_CACHE_DIR_ENV_VAR} to customize the cache directory.`,
-  ].join(" ");
-}
-
-async function showRecentSelectionPreview(
-  pi: ExtensionAPI,
-  image: ClipboardImage,
-  cwd: string,
-  logger: DebugLogger,
-): Promise<void> {
-  const { buildPreviewItems } = await ensureImagePreviewDisplayRegistered(pi, logger);
-  const previewItems = await buildPreviewItems(
-    [
-      {
-        type: "image",
-        data: imageToBase64(image),
-        mimeType: image.mimeType,
-      },
-    ],
-    { cwd, logger },
-  );
-
-  if (previewItems.length === 0) {
-    return;
-  }
-
-  const previewMessage = {
-    customType: IMAGE_PREVIEW_CUSTOM_TYPE,
-    content: "",
-    display: true,
-    details: { items: previewItems },
-  };
-
-  setTimeout(() => {
-    pi.sendMessage(previewMessage, { triggerTurn: false });
-  }, 0);
 }
 
 export default function imageToolsExtension(pi: ExtensionAPI): void {
@@ -238,69 +164,9 @@ export default function imageToolsExtension(pi: ExtensionAPI): void {
         pendingImages,
         image,
         "Image attached from clipboard. Add your message, then send. A terminal preview will render after submit.",
-        { cacheForRecentPicker: true },
       );
     } catch (error) {
       ctx.ui.notify(`Image paste failed: ${getErrorMessage(error)}`, "warning");
-    }
-  };
-
-  const pasteImageFromRecent = async (ctx: PasteContext): Promise<void> => {
-    if (!ctx.hasUI) {
-      ctx.ui.notify("/paste-image recent requires interactive TUI mode.", "warning");
-      return;
-    }
-
-    try {
-      const {
-        discoverRecentImages,
-        formatRecentImageLabel,
-        getRecentImageCacheDirectory,
-        loadRecentImage,
-      } = await loadModule<RecentImagesModule>("recent-images", () => import("./recent-images.js"));
-      const discovery = discoverRecentImages();
-      if (discovery.candidates.length === 0) {
-        ctx.ui.notify(
-          buildRecentImageEmptyStateMessage(
-            discovery.searchedDirectories,
-            getRecentImageCacheDirectory(),
-          ),
-          "warning",
-        );
-        return;
-      }
-
-      const options = discovery.candidates.map((candidate, index) => {
-        const rank = String(index + 1).padStart(2, "0");
-        return `${rank}. ${formatRecentImageLabel(candidate)}`;
-      });
-
-      const selectedOption = await ctx.ui.select("Select a recent image", options);
-      if (!selectedOption) {
-        return;
-      }
-
-      const selectedIndex = options.indexOf(selectedOption);
-      if (selectedIndex === -1) {
-        ctx.ui.notify("Selected image no longer exists in the recent list. Please retry.", "warning");
-        return;
-      }
-
-      const selectedCandidate = discovery.candidates[selectedIndex];
-      const selectedImage = loadRecentImage(selectedCandidate);
-
-      void showRecentSelectionPreview(pi, selectedImage, ctx.cwd, logger).catch((error: unknown) => {
-        ctx.ui.notify(`Could not render recent image preview: ${getErrorMessage(error)}`, "warning");
-      });
-
-      queueImageAttachment(
-        ctx,
-        pendingImages,
-        selectedImage,
-        `Recent image attached: ${selectedCandidate.name}. Add your message, then send. A terminal preview will render after submit.`,
-      );
-    } catch (error) {
-      ctx.ui.notify(`Recent image picker failed: ${getErrorMessage(error)}`, "warning");
     }
   };
 
@@ -332,8 +198,4 @@ export default function imageToolsExtension(pi: ExtensionAPI): void {
   });
 
   registerImagePasteKeybindings(pi, pasteImageFromClipboard, { config, logger });
-  registerPasteImageCommand(pi, {
-    fromClipboard: pasteImageFromClipboard,
-    fromRecent: pasteImageFromRecent,
-  });
 }
