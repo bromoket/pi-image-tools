@@ -50,31 +50,31 @@ interface InteractiveModeLike {
 }
 
 class ImagePreviewChatComponent {
+  private readonly nativeImages = new Map<ImagePreviewItem, Image>();
+  private cached: { width: number; lines: string[] } | undefined;
+
   constructor(private readonly items: readonly ImagePreviewItem[]) {}
 
-  invalidate(): void {}
+  invalidate(): void {
+    this.cached = undefined;
+    for (const image of this.nativeImages.values()) image.invalidate();
+  }
 
   render(width: number): string[] {
-    return renderPreviewLines(this.items, width);
+    if (this.cached?.width === width) return this.cached.lines;
+    const lines = renderPreviewLines(this.items, width, this.nativeImages);
+    this.cached = { width, lines };
+    return lines;
   }
 }
 
-function buildNativeLines(item: ImagePreviewItem, width: number): string[] {
-  if (!item.data) {
-    return [];
+function buildNativeLines(item: ImagePreviewItem, width: number, images: Map<ImagePreviewItem, Image>): string[] {
+  if (!item.data) return [];
+  let image = images.get(item);
+  if (!image) {
+    image = new Image(item.data, item.mimeType, { fallbackColor: (text: string) => text }, { maxWidthCells: item.maxWidthCells });
+    images.set(item, image);
   }
-
-  const image = new Image(
-    item.data,
-    item.mimeType,
-    {
-      fallbackColor: (text: string) => text,
-    },
-    {
-      maxWidthCells: item.maxWidthCells,
-    },
-  );
-
   return image.render(Math.max(8, width));
 }
 
@@ -95,7 +95,7 @@ function fitLinesToWidth(lines: readonly string[], width: number): string[] {
   return lines.map((line) => fitLineToWidth(line, width));
 }
 
-function renderPreviewLines(items: readonly ImagePreviewItem[], width: number): string[] {
+function renderPreviewLines(items: readonly ImagePreviewItem[], width: number, images: Map<ImagePreviewItem, Image>): string[] {
   if (items.length === 0) {
     return [];
   }
@@ -108,7 +108,7 @@ function renderPreviewLines(items: readonly ImagePreviewItem[], width: number): 
     if (item.protocol === "sixel" && item.sixelSequence) {
       lines.push(...buildSixelRenderLines(item.sixelSequence, item.rows));
     } else {
-      lines.push(...buildNativeLines(item, width));
+      lines.push(...buildNativeLines(item, width, images));
     }
 
     if (item.warning) {
