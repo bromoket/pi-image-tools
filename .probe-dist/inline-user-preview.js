@@ -1,0 +1,373 @@
+import { InteractiveMode, UserMessageComponent, } from "@earendil-works/pi-coding-agent";
+import { Image, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { isRecord } from "./config.js";
+import { buildPreviewItems } from "./image-preview.js";
+import { logPreviewHandlerError } from "./preview-logging.js";
+import { buildSixelRenderLines, isInlineImageProtocolLine } from "./sixel-protocol.js";
+import { setActiveTerminalImageSettingsCwd } from "./terminal-image-width.js";
+const INLINE_PREVIEW_PATCH_VERSION = "pi-image-tools-inline-preview-chat-component-v4";
+const PREPARE_SUBMITTED_PREVIEW_TIMEOUT_MS = 2_500;
+class ImagePreviewChatComponent {
+    items;
+    nativeImages = new Map();
+    cached;
+    constructor(items) {
+        this.items = items;
+    }
+    invalidate() {
+        this.cached = undefined;
+        for (const image of this.nativeImages.values())
+            image.invalidate();
+    }
+    render(width) {
+        if (this.cached?.width === width)
+            return this.cached.lines;
+        const lines = renderPreviewLines(this.items, width, this.nativeImages);
+        this.cached = { width, lines };
+        return lines;
+    }
+}
+function buildNativeLines(item, width, images) {
+    if (!item.data)
+        return [];
+    let image = images.get(item);
+    if (!image) {
+        image = new Image(item.data, item.mimeType, { fallbackColor: (text) => text }, { maxWidthCells: item.maxWidthCells });
+        images.set(item, image);
+    }
+    return image.render(Math.max(8, width));
+}
+function fitLineToWidth(line, width) {
+    const safeWidth = Math.max(1, Math.floor(width));
+    if (isInlineImageProtocolLine(line)) {
+        return line;
+    }
+    if (visibleWidth(line) <= safeWidth) {
+        return line;
+    }
+    return truncateToWidth(line, safeWidth, "", true);
+}
+function fitLinesToWidth(lines, width) {
+    return lines.map((line) => fitLineToWidth(line, width));
+}
+function renderPreviewLines(items, width, images) {
+    if (items.length === 0) {
+        return [];
+    }
+    const lines = ["", "↳ pasted image preview"];
+    for (const item of items) {
+        lines.push("");
+        if (item.protocol === "sixel" && item.sixelSequence) {
+            lines.push(...buildSixelRenderLines(item.sixelSequence, item.rows));
+        }
+        else {
+            lines.push(...buildNativeLines(item, width, images));
+        }
+        if (item.warning) {
+            lines.push(...item.warning.split(/\r?\n/).filter((line) => line.length > 0));
+        }
+    }
+    return fitLinesToWidth(lines, width);
+}
+function toUserMessage(value) {
+    return isRecord(value) ? value : {};
+}
+function toImageContent(value) {
+    if (!isRecord(value)) {
+        return null;
+    }
+    const record = value;
+    if (record.type !== "image") {
+        return null;
+    }
+    if (typeof record.data !== "string" || record.data.length === 0) {
+        return null;
+    }
+    return {
+        type: "image",
+        data: record.data,
+        mimeType: typeof record.mimeType === "string" && record.mimeType.length > 0
+            ? record.mimeType
+            : "image/png",
+    };
+}
+function extractImagePayloadsFromContent(content) {
+    if (!Array.isArray(content)) {
+        return [];
+    }
+    const payloads = [];
+    for (const part of content) {
+        const image = toImageContent(part);
+        if (!image) {
+            continue;
+        }
+        payloads.push({
+            type: "image",
+            data: image.data,
+            mimeType: image.mimeType,
+        });
+    }
+    return payloads;
+}
+function extractImagePayloads(message) {
+    const userMessage = toUserMessage(message);
+    if (userMessage.role !== "user") {
+        return [];
+    }
+    return extractImagePayloadsFromContent(userMessage.content);
+}
+function getImagePayloadSignature(images) {
+    return images
+        .map((image) => `${image.mimeType}:${image.data.length}:${image.data.slice(0, 32)}:${image.data.slice(-32)}`)
+        .join("|");
+}
+const preparedPreviewItemsQueue = [];
+const inFlightPreviewItems = new Map();
+function queuePreparedPreviewItems(images, items) {
+    if (images.length === 0 || items.length === 0) {
+        return;
+    }
+    preparedPreviewItemsQueue.push({
+        signature: getImagePayloadSignature(images),
+        items,
+    });
+    if (preparedPreviewItemsQueue.length > 8) {
+        preparedPreviewItemsQueue.splice(0, preparedPreviewItemsQueue.length - 8);
+    }
+}
+function consumePreparedPreviewItems(images) {
+    if (images.length === 0 || preparedPreviewItemsQueue.length === 0) {
+        return undefined;
+    }
+    const signature = getImagePayloadSignature(images);
+    const index = preparedPreviewItemsQueue.findIndex((entry) => entry.signature === signature);
+    if (index === -1) {
+        return undefined;
+    }
+    const [entry] = preparedPreviewItemsQueue.splice(index, 1);
+    return entry?.items;
+}
+function getInFlightPreviewItems(images) {
+    if (images.length === 0) {
+        return undefined;
+    }
+    return inFlightPreviewItems.get(getImagePayloadSignature(images));
+}
+function buildPreviewItemsOnce(images, options = {}) {
+    const signature = getImagePayloadSignature(images);
+    const existing = inFlightPreviewItems.get(signature);
+    if (existing !== undefined) {
+        return existing;
+    }
+    const promise = buildPreviewItems(images, options);
+    promise.then(() => inFlightPreviewItems.delete(signature), () => inFlightPreviewItems.delete(signature));
+    promise.catch(() => {
+        // Consumers log contextual errors; this prevents unhandled rejections when prebuild times out.
+    });
+    inFlightPreviewItems.set(signature, promise);
+    return promise;
+}
+async function waitForPreviewItemsDeadline(previewItemsPromise) {
+    let timeout;
+    try {
+        return await Promise.race([
+            previewItemsPromise,
+            new Promise((resolve) => {
+                timeout = setTimeout(() => resolve(undefined), PREPARE_SUBMITTED_PREVIEW_TIMEOUT_MS);
+                timeout.unref?.();
+            }),
+        ]);
+    }
+    finally {
+        if (timeout) {
+            clearTimeout(timeout);
+        }
+    }
+}
+function imagePlaceholderText(count) {
+    if (count <= 1) {
+        return "[󰈟 1 image attached]";
+    }
+    return `[󰈟 ${count} images attached]`;
+}
+function isUserMessageComponentLike(value) {
+    if (value instanceof UserMessageComponent) {
+        return true;
+    }
+    if (!isRecord(value) || typeof value.render !== "function") {
+        return false;
+    }
+    const constructorName = typeof value.constructor === "function" && typeof value.constructor.name === "string"
+        ? value.constructor.name
+        : undefined;
+    return constructorName === "UserMessageComponent";
+}
+function requestInteractiveModeRender(mode) {
+    try {
+        mode.ui?.requestRender?.();
+    }
+    catch (error) {
+        // Rendering is retried by the next TUI update; never propagate render failures.
+        void error;
+    }
+}
+function addPreviewItemsAfterLatestUserMessage(mode, fromChildIndex, previewItems) {
+    const chatContainer = mode.chatContainer;
+    const children = chatContainer?.children;
+    if (!Array.isArray(children) || children.length === 0 || previewItems.length === 0) {
+        return false;
+    }
+    const start = Math.max(0, fromChildIndex);
+    for (let index = children.length - 1; index >= start; index -= 1) {
+        const child = children[index];
+        if (!isUserMessageComponentLike(child)) {
+            continue;
+        }
+        const previewComponent = new ImagePreviewChatComponent(previewItems);
+        const insertIndex = index + 1;
+        if (insertIndex >= children.length && typeof chatContainer?.addChild === "function") {
+            chatContainer.addChild(previewComponent);
+        }
+        else {
+            children.splice(insertIndex, 0, previewComponent);
+        }
+        return true;
+    }
+    return false;
+}
+function patchInteractiveMode(logger) {
+    const prototype = InteractiveMode.prototype;
+    if (!prototype) {
+        return;
+    }
+    if (!prototype.__piImageToolsOriginalGetUserMessageText) {
+        prototype.__piImageToolsOriginalGetUserMessageText = prototype.getUserMessageText;
+    }
+    if (!prototype.__piImageToolsOriginalAddMessageToChat) {
+        prototype.__piImageToolsOriginalAddMessageToChat = prototype.addMessageToChat;
+    }
+    if (prototype.__piImageToolsPreviewPatched &&
+        prototype.__piImageToolsPreviewPatchVersion === INLINE_PREVIEW_PATCH_VERSION) {
+        return;
+    }
+    prototype.getUserMessageText = function getUserMessageTextWithImagePlaceholder(message) {
+        const original = prototype.__piImageToolsOriginalGetUserMessageText;
+        const text = original ? original.call(this, message) : "";
+        if (text.trim().length > 0) {
+            return text;
+        }
+        const images = extractImagePayloads(message);
+        if (images.length === 0) {
+            return text;
+        }
+        return imagePlaceholderText(images.length);
+    };
+    prototype.addMessageToChat = function addMessageToChatWithImagePreview(message, options) {
+        const mode = this;
+        const beforeCount = Array.isArray(mode.chatContainer?.children)
+            ? mode.chatContainer?.children.length ?? 0
+            : 0;
+        const imagePayloads = extractImagePayloads(message);
+        const original = prototype.__piImageToolsOriginalAddMessageToChat;
+        if (!original) {
+            return;
+        }
+        original.call(this, message, options);
+        if (imagePayloads.length === 0) {
+            return;
+        }
+        const preparedPreviewItems = consumePreparedPreviewItems(imagePayloads);
+        if (preparedPreviewItems) {
+            if (addPreviewItemsAfterLatestUserMessage(mode, beforeCount, preparedPreviewItems)) {
+                requestInteractiveModeRender(mode);
+            }
+            return;
+        }
+        const previewItemsPromise = getInFlightPreviewItems(imagePayloads)
+            ?? buildPreviewItemsOnce(imagePayloads, { logger });
+        void previewItemsPromise
+            .then((previewItems) => {
+            if (previewItems.length === 0) {
+                return;
+            }
+            if (addPreviewItemsAfterLatestUserMessage(mode, beforeCount, previewItems)) {
+                requestInteractiveModeRender(mode);
+            }
+        })
+            .catch((error) => {
+            logPreviewHandlerError(logger, "inline-user-preview.build_preview_failed", error);
+        });
+    };
+    prototype.__piImageToolsPreviewPatched = true;
+    prototype.__piImageToolsPreviewPatchVersion = INLINE_PREVIEW_PATCH_VERSION;
+}
+export function registerInlineUserImagePreview(pi, options = {}) {
+    const applyPatch = () => {
+        try {
+            patchInteractiveMode(options.logger);
+        }
+        catch (error) {
+            logPreviewHandlerError(options.logger, "inline-user-preview.patch_failed", error);
+        }
+    };
+    const runPatch = (delayMs) => {
+        setTimeout(applyPatch, delayMs);
+    };
+    const schedulePatch = () => {
+        runPatch(0);
+        runPatch(25);
+    };
+    const handleSessionEvent = (eventName, cwd) => {
+        try {
+            setActiveTerminalImageSettingsCwd(cwd);
+            applyPatch();
+            schedulePatch();
+        }
+        catch (error) {
+            logPreviewHandlerError(options.logger, `inline-user-preview.${eventName}_failed`, error);
+        }
+    };
+    const prepareSubmittedImagePreview = async (
+    // before_agent_start is a union across Pi versions; only user events carry images, so
+    // inspect the shape instead of coupling to one release's event type.
+    event, cwd) => {
+        try {
+            setActiveTerminalImageSettingsCwd(cwd);
+            applyPatch();
+            const imagePayloads = extractImagePayloadsFromContent(isRecord(event) ? event.images : undefined);
+            if (imagePayloads.length === 0) {
+                return undefined;
+            }
+            const previewItemsPromise = buildPreviewItemsOnce(imagePayloads, { cwd, logger: options.logger });
+            const previewItems = await waitForPreviewItemsDeadline(previewItemsPromise);
+            if (!previewItems || previewItems.length === 0) {
+                return undefined;
+            }
+            return { imagePayloads, previewItems };
+        }
+        catch (error) {
+            logPreviewHandlerError(options.logger, "inline-user-preview.prepare_submitted_preview_failed", error);
+            return undefined;
+        }
+    };
+    applyPatch();
+    pi.on("session_start", async (_event, ctx) => {
+        handleSessionEvent("session_start", ctx.cwd);
+    });
+    pi.on("before_agent_start", async (event, ctx) => {
+        handleSessionEvent("before_agent_start", ctx.cwd);
+        if (!ctx.hasUI) {
+            return undefined;
+        }
+        const preparedPreview = await prepareSubmittedImagePreview(event, ctx.cwd);
+        if (!preparedPreview) {
+            return undefined;
+        }
+        queuePreparedPreviewItems(preparedPreview.imagePayloads, preparedPreview.previewItems);
+        return undefined;
+    });
+    const onSessionSwitch = pi.on;
+    onSessionSwitch("session_switch", async (_event, ctx) => {
+        handleSessionEvent("session_switch", ctx.cwd);
+    });
+}

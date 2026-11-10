@@ -424,10 +424,61 @@ function parseImagePreviewDetails(value: unknown): ImagePreviewDetails | null {
   return { items };
 }
 
+/** Downscale previews to display size using the host Pi worker (heavier decode off the TUI thread). */
+const PREVIEW_PIXELS_PER_CELL = 8;
+const PREVIEW_MAX_BYTES = 1024 * 1024;
+
+export type PreviewImageResizeFn = (
+  bytes: Uint8Array,
+  mimeType: string,
+  options: { maxWidth?: number; maxBytes?: number },
+) => Promise<{ data: string; mimeType: string } | null>;
+
+async function resolveDefaultResizer(): Promise<PreviewImageResizeFn> {
+  const module_ = await import("@earendil-works/pi-coding-agent");
+  if (typeof module_.resizeImage !== "function") {
+    throw new Error("pi-coding-agent exports no resizeImage");
+  }
+  return (bytes, mimeType, options) => module_.resizeImage(bytes, mimeType, options);
+}
+
+async function preparePreviewImage(
+  image: ImagePayload,
+  maxWidthCells: number,
+  resize: PreviewImageResizeFn | undefined,
+  logger?: DebugLogger,
+): Promise<ImagePayload> {
+  // The host resizer import is deferred until an oversized image actually needs it, so
+  // small previews and delayed-conversion tests keep their synchronous timing. 
+  try {
+    const dimensions = getImageDimensions(image.data, image.mimeType);
+    if (!dimensions) return image;
+    // Cell aspect differs per terminal; 8 px per column keeps previews sharp when cells are wide.
+    const maxWidthPx = Math.max(64, maxWidthCells * PREVIEW_PIXELS_PER_CELL);
+    if (dimensions.widthPx <= maxWidthPx) return image;
+    if (!resize) return image;
+    const result = await resize(Buffer.from(image.data, "base64"), image.mimeType, {
+      maxWidth: maxWidthPx,
+      maxBytes: PREVIEW_MAX_BYTES,
+    });
+    if (!result || typeof result.data !== "string" || result.data.length === 0) return image;
+    logPreviewEvent(logger, "image-preview.resized", {
+      mimeType: image.mimeType,
+      width: dimensions.widthPx,
+      maxWidthPx,
+    });
+    return { type: "image" as const, data: result.data, mimeType: typeof result.mimeType === "string" ? result.mimeType : image.mimeType };
+  } catch (error) {
+    logPreviewEvent(logger, "image-preview.resize_failed", { error });
+    return image;
+  }
+}
+
 export type BuildPreviewItemsOptions = TerminalImageWidthOptions & {
   environment?: NodeJS.ProcessEnv;
   logger?: DebugLogger;
   platform?: NodeJS.Platform;
+  resize?: PreviewImageResizeFn;
   sixelProcessRunner?: SixelProcessRunner;
   sixelPowerShellRunner?: SixelPowerShellRunner;
 };
@@ -442,6 +493,20 @@ export async function buildPreviewItems(
   }
 
   const maxWidthCells = resolveTerminalImageWidthCells(options);
+  // Previews are display-only; sending originals duplicates the attachment bytes and makes the
+  // terminal decode oversized images. Resize once, in the host worker, to the display width.
+  const resizer = options.resize ?? (async (...args: Parameters<PreviewImageResizeFn>) => (await resolveDefaultResizer())(...args));
+  // Synchronous need-check keeps the no-resize path free of extra microtasks (delays in
+  // async callers would otherwise escape sixel timing assertions in tests and callers).
+  const needsResize = selectedImages.some((image) => {
+    const dimensions = getImageDimensions(image.data, image.mimeType);
+    return Boolean(dimensions) && dimensions!.widthPx > Math.max(64, maxWidthCells * PREVIEW_PIXELS_PER_CELL);
+  });
+  if (needsResize) {
+    for (let index = 0; index < selectedImages.length; index += 1) {
+      selectedImages[index] = await preparePreviewImage(selectedImages[index]!, maxWidthCells, resizer, options.logger);
+    }
+  }
   const platform = options.platform ?? process.platform;
   const processRunner = options.sixelProcessRunner ?? runBufferedCommand;
   const powerShellRunner = options.sixelPowerShellRunner ?? runPowerShellCommandAsync;

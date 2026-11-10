@@ -357,8 +357,10 @@ test("WezTerm terminal (WEZTERM_PANE) routes to native image path", async () => 
 
 test("iTerm terminal (ITERM_SESSION_ID) routes to native image path", async () => {
   const calls = [];
+  let clearedCapabilities;
   const items = await withTerminalEnv({ ITERM_SESSION_ID: "p1:0" }, async () => {
     resetCapabilitiesCache();
+    clearedCapabilities = getCapabilities();
     return buildPreviewItems([SAMPLE_IMAGE], {
       environment: {},
       platform: "win32",
@@ -370,7 +372,7 @@ test("iTerm terminal (ITERM_SESSION_ID) routes to native image path", async () =
   assert.equal(items.length, 1);
   assert.equal(items[0].protocol, "native");
   assert.equal(items[0].sixelSequence, undefined);
-  assert.equal(getCapabilities().images, "iterm2");
+  assert.equal(clearedCapabilities.images, "iterm2");
   assert.equal(calls.length, 0);
 });
 
@@ -380,8 +382,10 @@ test("iTerm terminal (ITERM_SESSION_ID) routes to native image path", async () =
 
 test("non-image-capable terminal falls back to sixel on Windows", async () => {
   const spy = [];
+  let clearedCapabilities;
   const items = await withTerminalEnv({}, async () => {
     resetCapabilitiesCache();
+    clearedCapabilities = getCapabilities();
     return buildPreviewItems([SAMPLE_IMAGE], {
       environment: {},
       platform: "win32",
@@ -390,7 +394,7 @@ test("non-image-capable terminal falls back to sixel on Windows", async () => {
   });
 
   assert.equal(items.length, 1);
-  assert.equal(getCapabilities().images, null);
+  assert.equal(clearedCapabilities.images, null);
   assert.equal(items[0].protocol, "sixel");
   assert.equal(items[0].sixelSequence, WRAPPED_SIXEL_SEQUENCE);
   assert.equal(spy.length, 2);
@@ -398,8 +402,10 @@ test("non-image-capable terminal falls back to sixel on Windows", async () => {
 
 test("non-image-capable terminal falls back to sixel on Linux", async () => {
   const spy = [];
+  let clearedCapabilities;
   const items = await withTerminalEnv({}, async () => {
     resetCapabilitiesCache();
+    clearedCapabilities = getCapabilities();
     return buildPreviewItems([SAMPLE_IMAGE], {
       environment: {},
       platform: "linux",
@@ -408,7 +414,7 @@ test("non-image-capable terminal falls back to sixel on Linux", async () => {
   });
 
   assert.equal(items.length, 1);
-  assert.equal(getCapabilities().images, null);
+  assert.equal(clearedCapabilities.images, null);
   assert.equal(items[0].protocol, "sixel");
   assert.equal(items[0].sixelSequence, WRAPPED_SIXEL_SEQUENCE);
   assert.equal(spy.length, 2);
