@@ -152,7 +152,7 @@ export async function readClipboardText(options: ReadClipboardTextOptions = {}):
   const native = options.nativeModuleLoader ?? loadClipboardModule;
 
   const module_ = native(platform, environment);
-  if (module_ && module_.hasText?.() === true) {
+  if (module_?.hasText?.() === true && typeof module_.getText === "function") {
     try {
       const text = await module_.getText();
       if (typeof text === "string" && text.length > 0) return text;

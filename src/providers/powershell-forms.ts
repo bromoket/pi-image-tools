@@ -1,7 +1,7 @@
 import { runPowerShellCommand, type PowerShellCommandResult, type RunPowerShellCommandOptions } from "../powershell.js";
 import { MAX_BUFFER_BYTES, READ_TIMEOUT_MS } from "./command-runner.js";
 import { mapProviderReadFallback, providerEmptyImage, providerImageResult } from "./provider-helpers.js";
-import type { ClipboardImageProvider, ClipboardProviderContext, ClipboardReadResult } from "./types.js";
+import type { ClipboardImageProvider, ClipboardProviderContext, ClipboardReadResult, ProviderCapabilities } from "./types.js";
 
 export type PowerShellRunner = (
   script: string,
@@ -38,7 +38,7 @@ try {
 `;
 
 export class PowerShellFormsProvider implements ClipboardImageProvider {
-  readonly capabilities;
+  readonly capabilities: ProviderCapabilities;
   private readonly powerShellRunner: PowerShellRunner;
 
   constructor(options: PowerShellFormsProviderOptions = {}) {

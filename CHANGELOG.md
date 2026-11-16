@@ -1,6 +1,17 @@
 # Changelog
 
-## [Unreleased]
+## [1.4.1] - 2026-11-13
+
+### Fixed
+- Reuse native `Image` instances and width-keyed rendered lines, and resize oversized previews once in Pi's worker, avoiding repeat terminal uploads/decodes.
+- Recover top-clipped Kitty images in narrowed fullscreen panes before scroll-indicator/Atelier overlay composition; preserve sidebar text and leave full-width native cropping untouched.
+- Declare Pi runtime libraries as host-owned peers and remove the legacy postinstall patch hook, preventing duplicate TUI registries.
+- Fall back to ordinary clipboard text when the configured image paste shortcut receives no image.
+
+### Changed
+- Store configuration at the Pi agent root so package updates cannot erase it.
+- Register no slash commands; use paste-what-you-see shortcuts only.
+- Track the private fork and ignore generated test output instead of committing compiler artifacts.
 
 ## [1.4.0] - 2026-07-03
 

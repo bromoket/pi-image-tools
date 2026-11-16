@@ -1,6 +1,11 @@
 <div align="center">
 
-# pi-image-tools
+# pi-image-tools (bromoket fork)
+
+Private, updateable fork of [MasuRii/pi-image-tools](https://github.com/MasuRii/pi-image-tools), integrated
+for the owner's Pi harness. It keeps upstream MIT attribution and adds stable/cached rendering,
+display-size worker thumbnails, ordinary-text paste fallback, durable agent-root configuration and
+Atelier split-pane top-crop recovery. It registers **no slash commands** and remains the single image owner.
 
 [![npm version](https://img.shields.io/npm/v/pi-image-tools?style=for-the-badge)](https://www.npmjs.com/package/pi-image-tools)
 [![License](https://img.shields.io/github/license/MasuRii/pi-image-tools?style=for-the-badge)](LICENSE)
@@ -25,7 +30,7 @@ Image attachment and preview extension for the **Pi coding agent**.
 
 ## Platform support
 
-| Platform | Clipboard paste | Recent image picker | Notes |
+| Platform | Clipboard paste | Recent-cache backend | Notes |
 |----------|-----------------|---------------------|-------|
 | Windows | Yes | Yes | Uses native clipboard module first, then PowerShell fallback |
 | Linux | Yes | Yes | Requires a graphical session; uses `wl-paste` or `xclip`, then native module fallback |
@@ -52,10 +57,15 @@ Pi auto-discovers extensions in those paths.
 pi install npm:pi-image-tools
 ```
 
+Pi supplies its own TUI/coding-agent modules at runtime. This fork declares them only as `*` peers;
+never install or bundle physical copies, because duplicate TUI registries make partially scrolled Kitty
+images disappear. The harness installs the branch-tracking private Git source
+`git:github.com/bromoket/pi-image-tools`, not the upstream npm package.
+
 ### Via Git
 
 ```bash
-pi install git:github.com/MasuRii/pi-image-tools
+pi install git:github.com/bromoket/pi-image-tools
 ```
 
 ## Usage
@@ -162,7 +172,8 @@ Keep `shortcuts.avoidBuiltinConflicts` set to `true` to skip configured paste-im
 
 If both options are `false`, Pi handles conflicts itself. Non-reserved built-in conflicts may be taken over by `pi-image-tools`, but Pi can still print a startup warning. Reserved built-in shortcuts cannot be stolen through the extension shortcut API; Pi skips those registrations before `pi-image-tools` can handle them. To use a reserved Pi shortcut, rebind or disable the relevant built-in action in `~/.pi/agent/keybindings.json`, then restart Pi or reload extensions.
 
-Use an empty array to disable the extension's paste-image shortcuts while keeping `/paste-image` available:
+Use an empty array to disable the extension's paste-image shortcuts. The extension registers no commands;
+clipboard/recent-cache helpers remain internal integration surfaces:
 
 ```json
 {
@@ -221,6 +232,10 @@ Preview behavior:
 - Sixel rendering is attempted on Windows when the PowerShell `Sixel` module is already installed and on Linux when `img2sixel` is available on `PATH`
 - no PowerShell modules or Linux packages are installed automatically at runtime
 - native TUI image rendering is used as the fallback
+- native TUI rendering uses stable `Image` instances and width-keyed lines instead of retransmitting on every repaint
+- previews larger than the display width are resized once through Pi's worker before terminal rendering
+- narrowed fullscreen panes recover a top-clipped Kitty anchor before Atelier overlay composition; full-width native handling is left untouched
+- the compatibility hook is instance-local, lifecycle-disposed, and obtains TUI access through an empty widget; it never replaces the editor/footer or patches terminal writes
 - image payloads over `PI_IMAGE_TOOLS_MAX_IMAGE_BYTES` are rejected before attachment, recent-cache writes, or Sixel conversion
 - inline width fitting now preserves Sixel, Kitty, and iTerm image protocol rows instead of truncating them like plain text
 

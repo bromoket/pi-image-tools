@@ -6,3 +6,5 @@ coverage/
 config.json
 debug/
 *.tmp
+
+.test-*-dist/

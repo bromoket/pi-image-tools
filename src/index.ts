@@ -6,10 +6,10 @@ import { getErrorMessage } from "./errors.js";
 import { assertImageWithinByteLimit } from "./image-size.js";
 import { readClipboardText } from "./clipboard.js";
 import { registerImagePasteKeybindings } from "./keybindings.js";
+import { registerViewportImages } from "./viewport-images.js";
 import type { ClipboardImage, PasteContext } from "./types.js";
 
 const IMAGE_ATTACHMENT_INDICATOR = "[󰈟 Image Attached]";
-const IMAGE_PREVIEW_CUSTOM_TYPE = "pi-image-tools-preview";
 
 type ImagePayload = {
   type: "image";
@@ -130,6 +130,7 @@ export default function imageToolsExtension(pi: ExtensionAPI): void {
     return;
   }
   const logger = DebugLogger.create(config);
+  registerViewportImages(pi);
   const pendingImages: PendingImage[] = [];
 
   logger.log("extension.initialize", {
