@@ -305,35 +305,35 @@ function requestInteractiveModeRender(mode: InteractiveModeLike): void {
   }
 }
 
-function addPreviewItemsAfterLatestUserMessage(
+export function findNewUserMessage(mode: InteractiveModeLike, fromChildIndex: number): unknown | undefined {
+  const children = mode.chatContainer?.children;
+  if (!Array.isArray(children)) return undefined;
+  for (let index = children.length - 1; index >= Math.max(0, fromChildIndex); index -= 1) {
+    if (isUserMessageComponentLike(children[index])) return children[index];
+  }
+  return undefined;
+}
+
+export function addPreviewItemsAfterUserMessage(
   mode: InteractiveModeLike,
-  fromChildIndex: number,
+  owner: unknown,
   previewItems: ImagePreviewItem[],
 ): boolean {
   const chatContainer = mode.chatContainer;
   const children = chatContainer?.children;
-  if (!Array.isArray(children) || children.length === 0 || previewItems.length === 0) {
+  if (!Array.isArray(children) || previewItems.length === 0) {
     return false;
   }
-
-  const start = Math.max(0, fromChildIndex);
-  for (let index = children.length - 1; index >= start; index -= 1) {
-    const child = children[index];
-    if (!isUserMessageComponentLike(child)) {
-      continue;
-    }
-
-    const previewComponent = new ImagePreviewChatComponent(previewItems);
-    const insertIndex = index + 1;
-    if (insertIndex >= children.length && typeof chatContainer?.addChild === "function") {
-      chatContainer.addChild(previewComponent);
-    } else {
-      children.splice(insertIndex, 0, previewComponent);
-    }
-    return true;
+  const index = children.indexOf(owner);
+  if (index < 0 || !isUserMessageComponentLike(owner)) return false;
+  const previewComponent = new ImagePreviewChatComponent(previewItems);
+  const insertIndex = index + 1;
+  if (insertIndex >= children.length && typeof chatContainer?.addChild === "function") {
+    chatContainer.addChild(previewComponent);
+  } else {
+    children.splice(insertIndex, 0, previewComponent);
   }
-
-  return false;
+  return true;
 }
 
 function patchInteractiveMode(logger?: DebugLogger): void {
@@ -385,14 +385,15 @@ function patchInteractiveMode(logger?: DebugLogger): void {
     }
 
     original.call(this, message, options);
+    const owner = findNewUserMessage(mode, beforeCount);
 
-    if (imagePayloads.length === 0) {
+    if (imagePayloads.length === 0 || !owner) {
       return;
     }
 
     const preparedPreviewItems = consumePreparedPreviewItems(imagePayloads);
     if (preparedPreviewItems) {
-      if (addPreviewItemsAfterLatestUserMessage(mode, beforeCount, preparedPreviewItems)) {
+      if (addPreviewItemsAfterUserMessage(mode, owner, preparedPreviewItems)) {
         requestInteractiveModeRender(mode);
       }
       return;
@@ -407,7 +408,7 @@ function patchInteractiveMode(logger?: DebugLogger): void {
           return;
         }
 
-        if (addPreviewItemsAfterLatestUserMessage(mode, beforeCount, previewItems)) {
+        if (addPreviewItemsAfterUserMessage(mode, owner, previewItems)) {
           requestInteractiveModeRender(mode);
         }
       })
