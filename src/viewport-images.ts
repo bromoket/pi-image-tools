@@ -1,4 +1,4 @@
-import { compositeTuiLine, getPngDimensions, visibleWidth } from "@earendil-works/pi-tui";
+import { getPngDimensions, sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 /** Pi currently drops top-clipped Kitty anchors in non-full-width ScrollViews. This adapter
@@ -91,9 +91,11 @@ export function restoreClippedImages(lines: string[], layout: unknown, logger?: 
             controls.push(`y=${y}`, `h=${Math.min(anchor.height, end) - y}`, `r=${shown}`);
             const cropped = PREFIX + controls.join(",") + anchor.sequence.slice(PREFIX.length + anchor.controls.length);
             if (result === lines) result = [...lines];
-            // Embed at the intended visible column. Appending after a full-width row makes
-            // Atelier read the image column as the far edge and place it offscreen.
-            result[dest] = compositeTuiLine(existing, cropped, column, anchor.columns, frame.width);
+            // Embed between short text slices. compositeTuiLine scans the graphics payload as
+            // overlay text; a large base64 transmission made every partial-image repaint costly.
+            const before = sliceByColumn(existing, 0, column, true);
+            const after = sliceByColumn(existing, column, frame.width, true);
+            result[dest] = `${before}${cropped}${after}`;
             logger?.log("viewport.recovered", { imageId: anchor.id, hiddenRows: hidden, visibleRows: shown, column, paneWidth: box.rect.width });
           }
         }
