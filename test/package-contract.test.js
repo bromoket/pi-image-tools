@@ -11,3 +11,8 @@ test('the private fork uses host-owned peers and cannot reinstall a second Pi ru
   }
   assert.equal(pkg.scripts.postinstall, undefined);
 });
+
+test('fork lifecycle marker cannot mistake the old upstream preview patch for the repaired renderer', () => {
+  const src = readFileSync(new URL('../src/inline-user-preview.ts', import.meta.url), 'utf8');
+  assert.match(src, /INLINE_PREVIEW_PATCH_VERSION = "bromoket-image-tools-cached-owner-v5"/);
+});

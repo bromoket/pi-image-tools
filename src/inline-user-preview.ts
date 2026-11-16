@@ -12,7 +12,7 @@ import { logPreviewHandlerError } from "./preview-logging.js";
 import { buildSixelRenderLines, isInlineImageProtocolLine } from "./sixel-protocol.js";
 import { setActiveTerminalImageSettingsCwd } from "./terminal-image-width.js";
 
-const INLINE_PREVIEW_PATCH_VERSION = "pi-image-tools-inline-preview-chat-component-v4";
+const INLINE_PREVIEW_PATCH_VERSION = "bromoket-image-tools-cached-owner-v5";
 const PREPARE_SUBMITTED_PREVIEW_TIMEOUT_MS = 2_500;
 
 type UserMessageInstance = {
