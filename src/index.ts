@@ -130,7 +130,7 @@ export default function imageToolsExtension(pi: ExtensionAPI): void {
     return;
   }
   const logger = DebugLogger.create(config);
-  registerViewportImages(pi);
+  registerViewportImages(pi, logger);
   const pendingImages: PendingImage[] = [];
 
   logger.log("extension.initialize", {

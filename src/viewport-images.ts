@@ -13,6 +13,7 @@ interface Box {
 }
 interface Frame { root: Box; width: number; height: number }
 interface Anchor { sequence: string; controls: string; rows: number; columns: number; height: number; column: number; id: string }
+interface Logger { log(event: string, fields?: Record<string, unknown>): void }
 const PREFIX = "\x1b_G";
 const END = "\x1b\\";
 const MAX_LOOKBACK = 256;
@@ -63,7 +64,7 @@ function anchorAt(lines: readonly string[], row: number): Anchor | undefined {
 }
 
 /** Recover missing top anchors only. Existing/native placements and all text remain untouched. */
-export function restoreClippedImages(lines: string[], layout: unknown): string[] {
+export function restoreClippedImages(lines: string[], layout: unknown, logger?: Logger): string[] {
   const frame = layout as Frame | undefined;
   if (!frame?.root || !Number.isFinite(frame.width) || !Number.isFinite(frame.height)) return lines;
   let result = lines;
@@ -92,6 +93,7 @@ export function restoreClippedImages(lines: string[], layout: unknown): string[]
             if (result === lines) result = [...lines];
             // Text first; position the image explicitly, then restore a bounded cursor column.
             result[dest] = `${existing}\x1b[${column + 1}G${cropped}\x1b[${Math.min(frame.width, visibleWidth(existing) + 1)}G`;
+            logger?.log("viewport.recovered", { imageId: anchor.id, hiddenRows: hidden, visibleRows: shown, column, paneWidth: box.rect.width });
           }
         }
         break;
@@ -116,7 +118,7 @@ function ownMethod(renderer: Renderer): Composite | undefined {
 }
 
 /** Accept the stable TUI proxy; sync rebinds if Pi changes the concrete renderer. */
-export function bindViewportImages(value: unknown): { sync(): void; dispose(): void } {
+export function bindViewportImages(value: unknown, logger?: Logger): { sync(): void; dispose(): void } {
   const renderer = value as Renderer;
   let owned: State | undefined;
   let disposed = false;
@@ -129,7 +131,10 @@ export function bindViewportImages(value: unknown): { sync(): void; dispose(): v
     if (state.concrete[BINDING] === state) delete state.concrete[BINDING];
   };
   const sync = () => {
-    if (disposed || !renderer || typeof renderer.compositeScrollToEndIndicator !== "function") return;
+    if (disposed || !renderer || typeof renderer.compositeScrollToEndIndicator !== "function") {
+      logger?.log("viewport.binding_unavailable", { hasRenderer: Boolean(renderer), methodType: typeof renderer?.compositeScrollToEndIndicator });
+      return;
+    }
     if (owned && renderer[BINDING] === owned) return;
     release();
     let state = renderer[BINDING];
@@ -140,12 +145,13 @@ export function bindViewportImages(value: unknown): { sync(): void; dispose(): v
         users: 0, base, concrete: renderer, active: true,
         hook(this: Renderer, lines, layout, width) {
           created.concrete = this;
-          return base.call(this, created.active ? restoreClippedImages(lines, layout) : lines, layout, width);
+          return base.call(this, created.active ? restoreClippedImages(lines, layout, logger) : lines, layout, width);
         },
       };
       renderer.compositeScrollToEndIndicator = created.hook;
       renderer[BINDING] = created;
       state = created;
+      logger?.log("viewport.bound");
     }
     state.users++;
     owned = state;
@@ -155,20 +161,23 @@ export function bindViewportImages(value: unknown): { sync(): void; dispose(): v
 }
 
 /** Empty widget supplies Pi's live TUI without taking editor, footer or input ownership. */
-export function registerViewportImages(pi: ExtensionAPI): void {
+export function registerViewportImages(pi: ExtensionAPI, logger?: Logger): void {
   let binding: ReturnType<typeof bindViewportImages> | undefined;
   const key = "pi-image-tools:viewport-binding";
   pi.on("session_start", (_event, ctx) => {
+    logger?.log("viewport.session_start", { hasUI: ctx.hasUI });
     binding?.dispose();
     binding = undefined;
     if (!ctx.hasUI) return;
     ctx.ui.setWidget(key, (tui) => {
+      logger?.log("viewport.widget_factory");
       binding?.dispose();
-      binding = bindViewportImages(tui);
+      binding = bindViewportImages(tui, logger);
       return { render() { binding?.sync(); return []; }, invalidate() {} };
     });
   });
   pi.on("session_shutdown", (_event, ctx) => {
+    logger?.log("viewport.session_shutdown");
     binding?.dispose(); binding = undefined;
     if (ctx.hasUI) ctx.ui.setWidget(key, undefined);
   });
