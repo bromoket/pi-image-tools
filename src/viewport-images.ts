@@ -108,8 +108,127 @@ export function restoreClippedImages(lines: string[], layout: unknown, logger?: 
   return result;
 }
 
+interface ScrollViewLike { followEnd?: boolean; isFollowingEnd?: boolean }
+interface IndicatorFrame { root?: Box & { scrollView?: unknown }; primaryScrollView?: ScrollViewLike }
+interface IndicatorRenderer { scrollToEndIndicator?: () => string; implicitScrollView?: ScrollViewLike }
+
+/** End of a Kitty command starting at `start`, following `m=1` continuation chunks; -1 if malformed. */
+function commandEnd(line: string, start: number): number {
+  let controlsStart = start + PREFIX.length;
+  for (;;) {
+    const semicolon = line.indexOf(";", controlsStart);
+    const end = semicolon < 0 ? -1 : line.indexOf(END, semicolon);
+    if (end < 0) return -1;
+    const controls = line.slice(controlsStart, semicolon);
+    const next = end + END.length;
+    if (!/(?:^|,)m=1(?:,|$)/.test(controls)) return next;
+    if (!line.startsWith(PREFIX, next)) return -1;
+    controlsStart = next + PREFIX.length;
+  }
+}
+
+/**
+ * Where pi-tui will draw "Jump to latest message": the primary scroll view's bottom row, centred.
+ * Mirrors `compositeScrollToEndIndicator`'s own placement; undefined when it is not shown.
+ */
+export function indicatorRect(layout: unknown, renderer: IndicatorRenderer): { row: number; start: number; end: number } | undefined {
+  const frame = layout as IndicatorFrame | undefined;
+  const scrollView = frame?.primaryScrollView ?? renderer.implicitScrollView;
+  if (!frame?.root || typeof renderer.scrollToEndIndicator !== "function" || !scrollView?.followEnd || scrollView.isFollowingEnd) return undefined;
+  const find = (box: Box & { scrollView?: unknown }): (Box & { scrollView?: unknown }) | undefined => {
+    if (box.scrollView === scrollView) return box;
+    for (const child of box.children ?? []) {
+      const match = find(child);
+      if (match) return match;
+    }
+    return undefined;
+  };
+  const clip = find(frame.root)?.clip;
+  if (!clip || clip.width <= 0 || clip.height <= 0) return undefined;
+  const width = Math.min(clip.width, visibleWidth(renderer.scrollToEndIndicator()));
+  const start = clip.x + Math.floor((clip.width - width) / 2);
+  return { row: clip.y + clip.height - 1, start, end: start + width };
+}
+
+/**
+ * Keep "Jump to latest message" readable and clickable (operator requirements §1). Terminals draw graphics
+ * above text, so a Kitty image reaching the indicator row would cover the label. Each such image that
+ * overlaps the label's columns is cropped to end on the row above (source-rect crop, composed with any
+ * crop it already carries); one whose own row is the indicator row is left out of this frame. pi-tui
+ * redraws the full image once the indicator goes away.
+ *
+ * pi-tui also skips the indicator whenever its row holds *any* image sequence. An image on that row that
+ * does not reach the label is therefore lifted out before the indicator is drawn and returned in
+ * `reinsert`, to be put back at its own column by {@link reinsertImages}. Nothing else changes.
+ */
+export interface Reinsert { row: number; column: number; sequence: string }
+
+export function clearIndicatorRow(
+  lines: string[],
+  rect: { row: number; start: number; end: number } | undefined,
+  logger?: Logger,
+): { lines: string[]; reinsert: Reinsert[] } {
+  const reinsert: Reinsert[] = [];
+  if (!rect || rect.row < 0 || rect.row >= lines.length) return { lines, reinsert };
+  let result = lines;
+  for (let row = Math.max(0, rect.row - MAX_LOOKBACK); row <= rect.row; row++) {
+    const line = result[row] ?? "";
+    const start = line.indexOf(PREFIX);
+    if (start < 0) continue;
+    const semicolon = line.indexOf(";", start);
+    const end = commandEnd(line, start);
+    if (semicolon < 0 || end < 0) continue;
+    const controls = line.slice(start + PREFIX.length, semicolon);
+    const fields = Object.fromEntries(controls.split(",").map(field => field.split("=")));
+    const rows = Number(fields.r);
+    if (!Number.isInteger(rows) || rows < 1 || row + rows - 1 < rect.row) continue;
+    const column = visibleWidth(line.slice(0, start));
+    const columns = Number(fields.c);
+    // Without a known width, assume the image may reach the label.
+    const besideLabel = column >= rect.end || (Number.isInteger(columns) && column + columns <= rect.start);
+    if (besideLabel && row < rect.row) continue;
+    if (besideLabel) {
+      if (result === lines) result = [...lines];
+      result[row] = line.slice(0, start) + line.slice(end);
+      reinsert.push({ row, column, sequence: line.slice(start, end) });
+      logger?.log("viewport.indicator_lifted", { row, column });
+      continue;
+    }
+    const keep = rect.row - row;
+    let replacement = "";
+    if (keep > 0) {
+      const png = fields.f === "100" && (!fields.a || fields.a === "T") ? getPngDimensions(line.slice(semicolon + 1, semicolon + 33)) : null;
+      if (png) {
+        const y = Number(fields.y ?? 0);
+        const shownHeight = fields.h !== undefined ? Number(fields.h) : png.heightPx - y;
+        const height = Math.max(1, Math.round(shownHeight * keep / rows));
+        const kept = controls.split(",").filter(field => !/^[yhr]=/.test(field));
+        kept.push(`y=${y}`, `h=${height}`, `r=${keep}`);
+        replacement = PREFIX + kept.join(",") + line.slice(semicolon, end);
+      }
+      // An unknown pixel height cannot be cropped exactly; leave the image out of this frame instead.
+    }
+    if (result === lines) result = [...lines];
+    result[row] = line.slice(0, start) + replacement + line.slice(end);
+    logger?.log("viewport.indicator_cleared", { row, keptRows: replacement ? keep : 0, rows });
+  }
+  return { lines: result, reinsert };
+}
+
+/** Put lifted images back at their columns, embedded between column slices of the composited row. */
+export function reinsertImages(lines: string[], reinsert: readonly Reinsert[]): string[] {
+  if (reinsert.length === 0) return lines;
+  const result = [...lines];
+  for (const { row, column, sequence } of reinsert) {
+    const line = result[row] ?? "";
+    const width = Math.max(column, visibleWidth(line));
+    result[row] = `${sliceByColumn(line, 0, column, true)}${" ".repeat(Math.max(0, column - visibleWidth(line)))}${sequence}${sliceByColumn(line, column, width - column, true)}`;
+  }
+  return result;
+}
+
 type Composite = (lines: string[], layout: unknown, width: number) => string[];
-interface Renderer { compositeScrollToEndIndicator?: Composite; [BINDING]?: State }
+interface Renderer extends IndicatorRenderer { compositeScrollToEndIndicator?: Composite; [BINDING]?: State }
 interface State { users: number; base: Composite; hook: Composite; concrete: Renderer; active: boolean }
 const BINDING = Symbol.for("bromoket.pi-image-tools.viewport-images");
 
@@ -148,7 +267,10 @@ export function bindViewportImages(value: unknown, logger?: Logger): { sync(): v
         users: 0, base, concrete: renderer, active: true,
         hook(this: Renderer, lines, layout, width) {
           created.concrete = this;
-          return base.call(this, created.active ? restoreClippedImages(lines, layout, logger) : lines, layout, width);
+          if (!created.active) return base.call(this, lines, layout, width);
+          const restored = restoreClippedImages(lines, layout, logger);
+          const cleared = clearIndicatorRow(restored, indicatorRect(layout, this), logger);
+          return reinsertImages(base.call(this, cleared.lines, layout, width), cleared.reinsert);
         },
       };
       renderer.compositeScrollToEndIndicator = created.hook;

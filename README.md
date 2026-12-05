@@ -246,6 +246,7 @@ Preview behavior:
 - native TUI rendering uses stable `Image` instances and width-keyed lines instead of retransmitting on every repaint
 - previews larger than the display width are resized once through Pi's worker before terminal rendering
 - narrowed fullscreen panes recover a top-clipped Kitty anchor before Atelier overlay composition; full-width native handling is left untouched
+- the fullscreen "Jump to latest message" indicator stays readable and clickable: an image reaching its row is cropped to end just above it (or kept at its own column when it does not reach the label)
 - the compatibility hook is instance-local, lifecycle-disposed, and obtains TUI access through an empty widget; it never replaces the editor/footer or patches terminal writes
 - image payloads over `PI_IMAGE_TOOLS_MAX_IMAGE_BYTES` are rejected before attachment, recent-cache writes, or Sixel conversion
 - inline width fitting now preserves Sixel, Kitty, and iTerm image protocol rows instead of truncating them like plain text

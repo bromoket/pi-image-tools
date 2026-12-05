@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.6.1] - 2026-12-05
+
+### Fixed
+- Chat images covered the fullscreen **"Jump to latest message"** indicator: terminals draw graphics above text, and pi-tui composites the label as text on the viewport's bottom row. An image reaching that row and overlapping the label is now cropped (source rect) to end one row above it, composing with any existing crop. pi-tui also dropped the indicator whenever its row held any image; such an image is now lifted out while the label is drawn and put back at its own column. Both run in the existing instance-level scroll-indicator hook; the full image returns once the indicator goes away.
+
 ## [1.6.0] - 2026-12-05
 
 ### Added
