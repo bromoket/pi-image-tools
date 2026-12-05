@@ -8,16 +8,10 @@ import { readClipboardText } from "./clipboard.js";
 import { registerImagePasteKeybindings } from "./keybindings.js";
 import { registerViewportImages } from "./viewport-images.js";
 import type { ClipboardImage, PasteContext } from "./types.js";
+import { DraftImages, focusedEditor, imageMarker, installAtomicImageTokens } from "./attachment-tokens.js";
 
-const IMAGE_ATTACHMENT_INDICATOR = "[󰈟 Image Attached]";
-
-type ImagePayload = {
-  type: "image";
-  data: string;
-  mimeType: string;
-};
-
-interface PendingImage extends ImagePayload {}
+/** Zero-height widget above the editor: reaches the live editor instance through the TUI. */
+const DRAFT_WIDGET_KEY = "pi-image-tools:draft";
 
 type ClipboardModule = typeof import("./clipboard.js");
 type ImagePreviewModule = typeof import("./image-preview.js");
@@ -79,49 +73,17 @@ function imageToBase64(image: ClipboardImage): string {
   return Buffer.from(image.bytes).toString("base64");
 }
 
-function countOccurrences(text: string, token: string): number {
-  if (token.length === 0) {
-    return 0;
-  }
-
-  let count = 0;
-  let cursor = 0;
-  while (cursor < text.length) {
-    const index = text.indexOf(token, cursor);
-    if (index === -1) {
-      break;
-    }
-
-    count += 1;
-    cursor = index + token.length;
-  }
-
-  return count;
-}
-
-function removeAttachmentIndicators(text: string): string {
-  const withoutMarkers = text.split(IMAGE_ATTACHMENT_INDICATOR).join("");
-  return withoutMarkers.replace(/\n{3,}/g, "\n\n").trim();
-}
-
 function queueImageAttachment(
   ctx: PasteContext,
-  pendingImages: PendingImage[],
+  draft: DraftImages,
   image: ClipboardImage,
-  successMessage: string,
 ): void {
-  pendingImages.push({
-    type: "image",
-    data: imageToBase64(image),
-    mimeType: image.mimeType,
-  });
-
   if (!ctx.hasUI) {
     return;
   }
-
-  ctx.ui.pasteToEditor(`${IMAGE_ATTACHMENT_INDICATOR} `);
-  ctx.ui.notify(successMessage, "info");
+  const id = draft.add({ type: "image", data: imageToBase64(image), mimeType: image.mimeType }, ctx.ui.getEditorText());
+  ctx.ui.pasteToEditor(`${imageMarker(id)} `);
+  ctx.ui.notify(`${imageMarker(id)} attached. Backspace removes it as one unit; it is sent with your message.`, "info");
 }
 
 export default function imageToolsExtension(pi: ExtensionAPI): void {
@@ -131,7 +93,7 @@ export default function imageToolsExtension(pi: ExtensionAPI): void {
   }
   const logger = DebugLogger.create(config);
   registerViewportImages(pi, logger);
-  const pendingImages: PendingImage[] = [];
+  const draft = new DraftImages();
 
   logger.log("extension.initialize", {
     debug: config.debug,
@@ -143,6 +105,19 @@ export default function imageToolsExtension(pi: ExtensionAPI): void {
       const { setActiveTerminalImageSettingsCwd } = await import("./terminal-image-width.js");
       setActiveTerminalImageSettingsCwd(ctx.cwd);
       await ensurePreviewRegistrations(pi, logger);
+      draft.clear();
+      if (ctx.hasUI) {
+        ctx.ui.setWidget(DRAFT_WIDGET_KEY, (tui) => ({
+          render: () => {
+            // Every frame: whichever editor is focused now (Pi's, Atelier's, or after a swap) gets atomic tokens.
+            if (installAtomicImageTokens(focusedEditor(tui), () => draft.validIds())) {
+              logger.log("tokens.installed", {});
+            }
+            return [];
+          },
+          invalidate: () => {},
+        }), { placement: "aboveEditor" });
+      }
     } catch (error) {
       logger.log("preview.lazy_registration_failed", { error: getErrorMessage(error) });
     }
@@ -169,12 +144,7 @@ export default function imageToolsExtension(pi: ExtensionAPI): void {
         return;
       }
 
-      queueImageAttachment(
-        ctx,
-        pendingImages,
-        image,
-        "Image attached from clipboard. Add your message, then send. A terminal preview will render after submit.",
-      );
+      queueImageAttachment(ctx, draft, image);
     } catch (error) {
       ctx.ui.notify(`Image paste failed: ${getErrorMessage(error)}`, "warning");
     }
@@ -185,25 +155,19 @@ export default function imageToolsExtension(pi: ExtensionAPI): void {
       return { action: "continue" as const };
     }
 
-    if (pendingImages.length === 0) {
+    if (draft.size === 0) {
       return { action: "continue" as const };
     }
 
-    const markerCount = countOccurrences(event.text, IMAGE_ATTACHMENT_INDICATOR);
-    if (markerCount === 0) {
-      pendingImages.length = 0;
-      return { action: "continue" as const };
-    }
-
-    const imagesToAttach = pendingImages.splice(0, markerCount);
-    if (imagesToAttach.length === 0) {
+    const resolved = draft.takeForSubmit(event.text);
+    if (!resolved) {
       return { action: "continue" as const };
     }
 
     return {
       action: "transform" as const,
-      text: removeAttachmentIndicators(event.text),
-      images: [...(event.images ?? []), ...imagesToAttach],
+      text: resolved.text,
+      images: [...(event.images ?? []), ...resolved.images],
     };
   });
 

@@ -75,7 +75,7 @@ function buildNativeLines(item: ImagePreviewItem, width: number, images: Map<Ima
     image = new Image(item.data, item.mimeType, { fallbackColor: (text: string) => text }, { maxWidthCells: item.maxWidthCells });
     images.set(item, image);
   }
-  return image.render(Math.max(8, width));
+  return [...image.render(Math.max(8, width))];
 }
 
 function fitLineToWidth(line: string, width: number): string {

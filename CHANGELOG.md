@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.5.0] - 2026-12-05
+
+### Changed
+- Pasted images insert numbered `[Image #N]` tokens instead of the unnumbered `[󰈟 Image Attached]`. Numbers are stable while editing (deleting #1 keeps #2), restart at 1 for a fresh draft, and are renumbered 1..k in the sent text to match the attachment order the model receives.
+- Each token is one atomic unit in the composer: the cursor moves over it as one character and never lands inside the label; Backspace/Delete remove the whole token, and the image goes with it. Implemented by wrapping the live editor *instance's* `segment()` (the mechanism pi-tui uses for `[paste #N]` markers); no global prototype or editor-factory replacement, works with Pi's, Atelier's and Zentui-wrapped editors.
+
+### Fixed
+- Deleting a middle image marker attached the wrong images (the first N queued were sent). Images now follow their own markers.
+
 ## [1.4.1] - 2026-11-13
 
 ### Fixed
