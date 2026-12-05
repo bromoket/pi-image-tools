@@ -121,7 +121,21 @@ export function mergeImageMarkers(base: Iterable<TextSegment>, text: string, val
   return result;
 }
 
-type SegmentingEditor = { segment(text: string, mode?: string): Iterable<TextSegment> };
+/** Accent for live tokens (truecolor sky blue, bold); ANSI is zero-width, so wrapping/cursor maths are unchanged. */
+const TOKEN_STYLE_ON = "\x1b[1;38;2;94;178;255m", TOKEN_STYLE_OFF = "\x1b[22;39m";
+
+/**
+ * Colour valid markers in rendered editor lines. A marker interrupted by other escapes (e.g. the cursor
+ * block drawn inside it) is left as is for that frame rather than risk corrupting the sequence.
+ */
+export function styleImageMarkers(lines: readonly string[], validIds: ReadonlySet<number>): string[] {
+  if (validIds.size === 0) return [...lines];
+  return lines.map(line => line.includes("[Image #")
+    ? line.replace(IMAGE_MARKER_REGEX, (full, id: string) => validIds.has(Number(id)) ? `${TOKEN_STYLE_ON}${full}${TOKEN_STYLE_OFF}` : full)
+    : line);
+}
+
+type SegmentingEditor = { segment(text: string, mode?: string): Iterable<TextSegment>; render?(width: number): readonly string[] };
 const wrapped = new WeakSet<object>();
 
 /** Looks like a pi-tui Editor (any subclass: Pi's, Atelier's, Zentui-wrapped). */
@@ -141,6 +155,10 @@ export function installAtomicImageTokens(editor: unknown, validIds: () => Readon
     const base = original(text, mode);
     return mergeImageMarkers(base, text, validIds()) ?? base;
   };
+  if (typeof editor.render === "function") {
+    const render = editor.render.bind(editor);
+    editor.render = (width: number) => styleImageMarkers(render(width), validIds());
+  }
   wrapped.add(editor);
   return true;
 }

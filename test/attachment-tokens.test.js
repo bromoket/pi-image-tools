@@ -75,3 +75,16 @@ test("focusedEditor: prefers getFocusedComponent, falls back to a focused editor
   assert.equal(tokens.focusedEditor({ children: [{ children: [{ ...editor, focused: false }, editor] }] }), editor);
   assert.equal(tokens.focusedEditor(null), undefined);
 });
+
+test("styling: only live markers are coloured, visible text and width unchanged", () => {
+  const strip = line => line.replace(/\x1b\[[0-9;]*m/g, "");
+  const lines = ["a [Image #1] b [Image #4]", "plain"];
+  const styled = tokens.styleImageMarkers(lines, new Set([1]));
+  assert.deepEqual(styled.map(strip), lines);
+  assert.ok(styled[0].includes("\x1b[1;38;2;94;178;255m[Image #1]\x1b[22;39m"));
+  assert.ok(!styled[0].includes("m[Image #4]"));
+  assert.deepEqual(tokens.styleImageMarkers(lines, new Set()), lines);
+  const editor = { getText: () => "", segment: text => graphemes.segment(text), render: () => ["x [Image #3]"] };
+  tokens.installAtomicImageTokens(editor, () => new Set([3]));
+  assert.ok(editor.render(80)[0].includes("\x1b[1;38;2;94;178;255m[Image #3]"));
+});
