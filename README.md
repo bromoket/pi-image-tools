@@ -22,7 +22,9 @@ Image attachment and preview extension for the **Pi coding agent**.
 ## Features
 
 - **Clipboard image attach** with configurable keyboard shortcuts (no commands)
-- **Inline preview rendering** in the TUI chat before and after the message is sent
+- **Draft image strip**: every image pasted into the current draft is shown as a thumbnail with its `[Image #N]` label before sending, directly above the composer
+- **Numbered atomic tokens**: `[Image #N]` is one unit in the editor (cursor, Backspace/Delete, undo), and images follow their own markers
+- **Inline preview rendering** in the TUI chat after the message is sent
 - **Cross-platform clipboard backends** with platform-specific fallbacks
 - **Recent-cache persistence** of clipboard images (backend retained for integrations)
 - **Terminal image safety** that preserves inline image protocol rows during width fitting
@@ -223,7 +225,16 @@ Supported image formats:
 
 ## Rendering details
 
-### Inline user preview
+### Draft image strip
+
+While composing, every image whose `[Image #N]` marker is in the draft is shown as a thumbnail row:
+
+- placed directly above the composer, below other above-editor widgets such as a status line (the widget re-registers on each paste so Pi lists it last)
+- thumbnails sit side by side, at most 24 × 5 cells each, with their accent-coloured `[Image #N]` label underneath; images that do not fit the width are summarised as `+N more`
+- visibility follows the editor text: deleting a token hides its thumbnail on the next frame, and undo brings it back; submitting or starting a new session clears the strip
+- each draft image is downscaled once in Pi's resize worker; thumbnail-sized images are drawn in the same frame, larger ones show `loading` until ready (`no preview` if preparation fails)
+- side-by-side thumbnails need Kitty graphics; other terminals get one line of labels
+
 
 When you queue one or more images, the extension renders an inline preview inside the user message area.
 
@@ -273,6 +284,9 @@ pi-image-tools/
 │   ├── image-size.ts           # Shared image byte-size limits
 │   ├── recent-images.ts        # Recent image discovery and cache management
 │   ├── image-preview.ts        # Preview building and Sixel/native rendering
+│   ├── attachment-tokens.ts    # Numbered atomic [Image #N] tokens and draft image queue
+│   ├── draft-preview.ts        # Draft image strip widget (thumbnails, async preparation)
+│   ├── draft-preview-layout.ts # Pure layout of the strip (columns, labels, overflow)
 │   ├── inline-user-preview.ts  # Inline preview patching for user messages
 │   ├── keybindings.ts          # Keyboard shortcut registration
 │   ├── powershell.ts           # Shared PowerShell command runner

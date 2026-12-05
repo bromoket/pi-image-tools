@@ -8,10 +8,25 @@ import { readClipboardText } from "./clipboard.js";
 import { registerImagePasteKeybindings } from "./keybindings.js";
 import { registerViewportImages } from "./viewport-images.js";
 import type { ClipboardImage, PasteContext } from "./types.js";
-import { DraftImages, focusedEditor, imageMarker, installAtomicImageTokens } from "./attachment-tokens.js";
+import { DraftImages, imageMarker } from "./attachment-tokens.js";
+import { DraftPreviewWidget } from "./draft-preview.js";
 
-/** Zero-height widget above the editor: reaches the live editor instance through the TUI. */
+/**
+ * Above-editor widget: the draft image strip (§3). It also reaches the live editor instance through the
+ * TUI to install atomic tokens (§4), so it stays registered with zero height while the draft has no images.
+ */
 const DRAFT_WIDGET_KEY = "pi-image-tools:draft";
+
+type WidgetUi = Pick<PasteContext["ui"], "setWidget">;
+
+/**
+ * (Re-)register the strip. Pi draws above-editor widgets in registration order and a repeated key moves
+ * to the end, so registering on every paste keeps the strip directly above the composer, below the
+ * capability/status line.
+ */
+function mountDraftWidget(ui: WidgetUi, draft: DraftImages, logger: DebugLogger): void {
+  ui.setWidget(DRAFT_WIDGET_KEY, (tui) => new DraftPreviewWidget(tui, draft, { logger }), { placement: "aboveEditor" });
+}
 
 type ClipboardModule = typeof import("./clipboard.js");
 type ImagePreviewModule = typeof import("./image-preview.js");
@@ -77,12 +92,14 @@ function queueImageAttachment(
   ctx: PasteContext,
   draft: DraftImages,
   image: ClipboardImage,
+  logger: DebugLogger,
 ): void {
   if (!ctx.hasUI) {
     return;
   }
   const id = draft.add({ type: "image", data: imageToBase64(image), mimeType: image.mimeType }, ctx.ui.getEditorText());
   ctx.ui.pasteToEditor(`${imageMarker(id)} `);
+  mountDraftWidget(ctx.ui, draft, logger);
   ctx.ui.notify(`${imageMarker(id)} attached. Backspace removes it as one unit; it is sent with your message.`, "info");
 }
 
@@ -107,16 +124,7 @@ export default function imageToolsExtension(pi: ExtensionAPI): void {
       await ensurePreviewRegistrations(pi, logger);
       draft.clear();
       if (ctx.hasUI) {
-        ctx.ui.setWidget(DRAFT_WIDGET_KEY, (tui) => ({
-          render: () => {
-            // Every frame: whichever editor is focused now (Pi's, Atelier's, or after a swap) gets atomic tokens.
-            if (installAtomicImageTokens(focusedEditor(tui), () => draft.validIds())) {
-              logger.log("tokens.installed", {});
-            }
-            return [];
-          },
-          invalidate: () => {},
-        }), { placement: "aboveEditor" });
+        mountDraftWidget(ctx.ui, draft, logger);
       }
     } catch (error) {
       logger.log("preview.lazy_registration_failed", { error: getErrorMessage(error) });
@@ -144,7 +152,7 @@ export default function imageToolsExtension(pi: ExtensionAPI): void {
         return;
       }
 
-      queueImageAttachment(ctx, draft, image);
+      queueImageAttachment(ctx, draft, image, logger);
     } catch (error) {
       ctx.ui.notify(`Image paste failed: ${getErrorMessage(error)}`, "warning");
     }

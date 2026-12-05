@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.6.0] - 2026-12-05
+
+### Added
+- Draft image strip: every image pasted into the current draft is previewed before sending, as side-by-side thumbnails with matching `[Image #N]` labels, directly above the composer (below the status line). Deleting a token hides its thumbnail, undo restores it, and submit or a new session clears the strip. Thumbnails are downscaled once per image in Pi's resize worker; overflow is summarised as `+N more`; non-Kitty terminals get a label line.
+
 ## [1.5.0] - 2026-12-05
 
 ### Changed
