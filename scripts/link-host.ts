@@ -19,5 +19,6 @@ for (const name of ["pi-coding-agent", "pi-tui"]) {
         process.exit(1);
     }
     if (existsSync(link) || lstatSync(link, { throwIfNoEntry: false })) rmSync(link, { recursive: true, force: true });
-    symlinkSync(source, link, "dir");
+    // Junctions need no privilege on Windows; elsewhere a directory symlink.
+    symlinkSync(source, link, process.platform === "win32" ? "junction" : "dir");
 }
