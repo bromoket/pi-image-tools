@@ -1,60 +1,17 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import test from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { test } from "bun:test";
+import { fileURLToPath } from "node:url";
 
 const EXTENSION_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const TEST_DIST_DIR = join(EXTENSION_ROOT, ".test-transcode-dist");
-const TSCONFIG_PATH = join(TEST_DIST_DIR, "tsconfig.test.json");
-const NPX_COMMAND = process.platform === "win32" ? (process.env.ComSpec || "cmd.exe") : "npx";
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const BMP_BYTES = Buffer.from([0x42, 0x4d, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
 
-function compileTestModules() {
-  rmSync(TEST_DIST_DIR, { recursive: true, force: true });
-  mkdirSync(TEST_DIST_DIR, { recursive: true });
-  writeFileSync(
-    TSCONFIG_PATH,
-    `${JSON.stringify(
-      {
-        compilerOptions: {
-          target: "ES2022",
-          module: "ESNext",
-          moduleResolution: "Bundler",
-          noEmit: false,
-          noCheck: true,
-          outDir: TEST_DIST_DIR,
-          rootDir: EXTENSION_ROOT,
-          skipLibCheck: true,
-          resolveJsonModule: true,
-        },
-        include: ["../index.ts", "../src/**/*.ts"],
-        exclude: ["../node_modules", "../.test-transcode-dist", "../test"],
-      },
-      null,
-      2,
-    )}\n`,
-    "utf-8",
-  );
 
-  const commandArgs =
-    process.platform === "win32"
-      ? ["/d", "/s", "/c", `npx --yes -p typescript@5.7.3 tsc -p ${TSCONFIG_PATH}`]
-      : ["--yes", "-p", "typescript@5.7.3", "tsc", "-p", TSCONFIG_PATH];
 
-  execFileSync(NPX_COMMAND, commandArgs, {
-    cwd: EXTENSION_ROOT,
-    stdio: "pipe",
-  });
-}
 
-compileTestModules();
-
-const { transcodeToSupportedFormat, MODEL_PROVIDER_IMAGE_MIME_TYPES } = await import(
-  pathToFileURL(join(TEST_DIST_DIR, "src", "image-transcode.js")).href
-);
+const { transcodeToSupportedFormat, MODEL_PROVIDER_IMAGE_MIME_TYPES } = (await import(
+  "../src/image-transcode.ts"
+) as any);
 
 function makeRunner(impl) {
   const calls = [];
@@ -219,5 +176,3 @@ test("MODEL_PROVIDER_IMAGE_MIME_TYPES matches the formats accepted by major mode
   assert.ok(!MODEL_PROVIDER_IMAGE_MIME_TYPES.has("image/bmp"));
   assert.ok(!MODEL_PROVIDER_IMAGE_MIME_TYPES.has("image/tiff"));
 });
-
-rmSync(TEST_DIST_DIR, { recursive: true, force: true });

@@ -1,22 +1,7 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { join } from "node:path";
-import test from "node:test";
+import { test } from "bun:test";
 
-// draft-preview-layout.ts has no host imports, so it compiles standalone.
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const OUT = join(ROOT, ".test-draft-layout-dist");
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(OUT, { recursive: true });
-writeFileSync(join(OUT, "tsconfig.json"), JSON.stringify({
-  compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "Bundler", outDir: ".", rootDir: "../src", skipLibCheck: true },
-  files: ["../src/draft-preview-layout.ts"],
-}));
-execFileSync(process.platform === "win32" ? "npx.cmd" : "npx", ["--yes", "-p", "typescript@5.7.3", "tsc", "-p", join(OUT, "tsconfig.json")], { stdio: "pipe" });
-const layout = await import(pathToFileURL(join(OUT, "draft-preview-layout.js")).href);
-process.on("exit", () => rmSync(OUT, { recursive: true, force: true }));
+const layout = (await import("../src/draft-preview-layout.ts") as any);
 
 const kitty = (columns, rows, id = 7) => `\x1b_Ga=T,f=100,q=2,C=1,c=${columns},r=${rows},i=${id};AAAA\x1b\\`;
 /** Visible text: drop Kitty graphics and SGR escapes. */

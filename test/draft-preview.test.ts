@@ -1,25 +1,9 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { join } from "node:path";
-import test from "node:test";
+import { test } from "bun:test";
 
-// The widget imports the real pi-tui (node_modules/@earendil-works/pi-tui, linked to the host install).
-// Compiled into the repo so Node resolves it from the repo's node_modules.
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const OUT = join(ROOT, ".test-draft-preview-dist");
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(OUT, { recursive: true });
-writeFileSync(join(OUT, "tsconfig.json"), JSON.stringify({
-  compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "Bundler", outDir: ".", rootDir: "../src", skipLibCheck: true, noCheck: true },
-  files: ["../src/draft-preview.ts"],
-}));
-execFileSync(process.platform === "win32" ? "npx.cmd" : "npx", ["--yes", "-p", "typescript@5.7.3", "tsc", "-p", join(OUT, "tsconfig.json")], { stdio: "pipe" });
-const { DraftPreviewWidget, THUMB_MAX_COLUMNS, THUMB_ROWS } = await import(pathToFileURL(join(OUT, "draft-preview.js")).href);
-const { DraftImages, imageMarker } = await import(pathToFileURL(join(OUT, "attachment-tokens.js")).href);
+const { DraftPreviewWidget, THUMB_MAX_COLUMNS, THUMB_ROWS } = (await import("../src/draft-preview.ts") as any);
+const { DraftImages, imageMarker } = (await import("../src/attachment-tokens.ts") as any);
 const tui = await import("@earendil-works/pi-tui");
-process.on("exit", () => rmSync(OUT, { recursive: true, force: true }));
 
 const PNG_1x1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 /** PNG whose header claims width × height (enough for dimension sniffing; never decoded here). */
@@ -32,7 +16,7 @@ const pngHeader = (width, height) => {
 const plain = (line) => line.replace(/\x1b_G[^\x1b]*\x1b\\/g, "").replace(/\x1b\[[0-9;]*m/g, "");
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-function harness({ images = "kitty" } = {}) {
+function harness({ images = "kitty" as any } = {}) {
   tui.setCapabilities({ images, trueColor: true, hyperlinks: false });
   tui.setCellDimensions({ widthPx: 10, heightPx: 20 });
   const editor = { text: "", segment: (text) => [...text].map((segment, index) => ({ segment, index, input: text })), getText() { return this.text; } };

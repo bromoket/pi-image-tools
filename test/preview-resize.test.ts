@@ -1,53 +1,16 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { join } from "node:path";
-import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { test } from "bun:test";
 
 const EXTENSION_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const TEST_DIST_DIR = join(EXTENSION_ROOT, ".test-resize-dist");
-const TSCONFIG_PATH = join(TEST_DIST_DIR, "tsconfig.test.json");
-const NPX_COMMAND = process.platform === "win32" ? (process.env.ComSpec || "cmd.exe") : "npx";
 
-function compileTestModules() {
-  rmSync(TEST_DIST_DIR, { recursive: true, force: true });
-  mkdirSync(TEST_DIST_DIR, { recursive: true });
-  writeFileSync(
-    TSCONFIG_PATH,
-    `${JSON.stringify(
-      {
-        compilerOptions: {
-          target: "ES2022",
-          module: "ESNext",
-          moduleResolution: "Bundler",
-          noEmit: false,
-          noCheck: true,
-          outDir: TEST_DIST_DIR,
-          rootDir: EXTENSION_ROOT,
-          skipLibCheck: true,
-        },
-        include: ["../index.ts", "../src/**/*.ts", "../src/**/*.d.ts"],
-        exclude: ["../node_modules", "../.test-resize-dist", "../test"],
-      },
-      null,
-      2,
-    )}\n`,
-    "utf-8",
-  );
-  const commandArgs =
-    process.platform === "win32"
-      ? ["/d", "/s", "/c", `npx --yes -p typescript@5.7.3 tsc -p ${TSCONFIG_PATH}`]
-      : ["--yes", "-p", "typescript@5.7.3", "tsc", "-p", TSCONFIG_PATH];
-  execFileSync(NPX_COMMAND, commandArgs, { cwd: EXTENSION_ROOT, stdio: "pipe" });
-}
-compileTestModules();
 
-const { buildPreviewItems } = await import(pathToFileURL(join(TEST_DIST_DIR, "src", "image-preview.js")).href);
+
+const { buildPreviewItems }: any = (await import("../src/image-preview.ts") as any);
 
 /** Header-only PNG: pi-tui reads dimensions straight from bytes 16..23, so 24 bytes suffice. */
 function pngHeader(width, height) {
-  const header = Buffer.zeros?.(24) ?? Buffer.alloc(24);
+  const header = Buffer.alloc(24);
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(header, 0);
   header.writeUInt32BE(13, 8);
   header.write("IHDR", 12);
@@ -61,7 +24,7 @@ const SMALL = { type: "image", data: pngHeader(8, 8), mimeType: "image/png" };
 
 const DISABLE_SIXEL_ENV = "PI_IMAGE_TOOLS_DISABLE_SIXEL";
 
-function previewOptions(environment) {
+function previewOptions(environment?: Record<string, string>) {
   return { environment: { [DISABLE_SIXEL_ENV]: "1", ...environment }, platform: "linux" };
 }
 

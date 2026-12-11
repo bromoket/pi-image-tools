@@ -6,3 +6,5 @@ debug
 .gitignore
 .npmignore
 tsconfig.json
+test
+bun.lock

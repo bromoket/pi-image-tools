@@ -1,54 +1,14 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import test from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { test, afterAll } from "bun:test";
+import { fileURLToPath } from "node:url";
 
 const EXTENSION_ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const TEST_DIST_DIR = join(EXTENSION_ROOT, ".test-providers-dist");
-const TSCONFIG_PATH = join(TEST_DIST_DIR, "tsconfig.test.json");
-const NPX_COMMAND = process.platform === "win32" ? (process.env.ComSpec || "cmd.exe") : "npx";
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-function compileTestModules() {
-  rmSync(TEST_DIST_DIR, { recursive: true, force: true });
-  mkdirSync(TEST_DIST_DIR, { recursive: true });
-  writeFileSync(
-    TSCONFIG_PATH,
-    `${JSON.stringify(
-      {
-        compilerOptions: {
-          target: "ES2022",
-          module: "ESNext",
-          moduleResolution: "Bundler",
-          noEmit: false,
-          noCheck: true,
-          outDir: TEST_DIST_DIR,
-          rootDir: EXTENSION_ROOT,
-          skipLibCheck: true,
-          resolveJsonModule: true,
-        },
-        include: ["../index.ts", "../src/**/*.ts"],
-        exclude: ["../node_modules", "../.test-providers-dist", "../test"],
-      },
-      null,
-      2,
-    )}\n`,
-    "utf-8",
-  );
 
-  const commandArgs =
-    process.platform === "win32"
-      ? ["/d", "/s", "/c", `npx --yes -p typescript@5.7.3 tsc -p ${TSCONFIG_PATH}`]
-      : ["--yes", "-p", "typescript@5.7.3", "tsc", "-p", TSCONFIG_PATH];
-
-  execFileSync(NPX_COMMAND, commandArgs, {
-    cwd: EXTENSION_ROOT,
-    stdio: "pipe",
-  });
-}
 
 function writeJson(path, value) {
   mkdirSync(dirname(path), { recursive: true });
@@ -79,17 +39,17 @@ function withAgentDir(agentDir, callback) {
   }
 }
 
-function commandResult({ ok = true, stdout = Buffer.alloc(0), missingCommand = false, status } = {}) {
+function commandResult({ ok = true, stdout = Buffer.alloc(0), missingCommand = false, status, stderr = Buffer.alloc(0) }: any = {}) {
   return {
     ok,
     stdout,
-    stderr: Buffer.alloc(0),
+    stderr,
     missingCommand,
     status: status ?? (ok ? 0 : 1),
   };
 }
 
-function createMockProvider({ id, priority, platforms = "*", available = true, result, calls }) {
+function createMockProvider({ id, priority, platforms = "*", available = true, result, calls }: any) {
   return {
     capabilities: { id, name: id, platforms, priority },
     isAvailable() {
@@ -102,45 +62,44 @@ function createMockProvider({ id, priority, platforms = "*", available = true, r
   };
 }
 
-compileTestModules();
 
-const { ClipboardProviderRegistry } = await import(
-  pathToFileURL(join(TEST_DIST_DIR, "src", "providers", "registry.js")).href
-);
-const { PngpasteProvider } = await import(
-  pathToFileURL(join(TEST_DIST_DIR, "src", "providers", "mac-pngpaste.js")).href
-);
-const { OsascriptPublicPngProvider } = await import(
-  pathToFileURL(join(TEST_DIST_DIR, "src", "providers", "mac-osascript-publicpng.js")).href
-);
-const { OsascriptPngfProvider } = await import(
-  pathToFileURL(join(TEST_DIST_DIR, "src", "providers", "mac-osascript-pngf.js")).href
-);
-const shellEnvironmentModule = await import(pathToFileURL(join(TEST_DIST_DIR, "src", "shell-environment.js")).href);
-const configModule = await import(pathToFileURL(join(TEST_DIST_DIR, "src", "config.js")).href);
-const keybindingsModule = await import(pathToFileURL(join(TEST_DIST_DIR, "src", "keybindings.js")).href);
-const commandRunnerModule = await import(pathToFileURL(join(TEST_DIST_DIR, "src", "providers", "command-runner.js")).href);
+const { ClipboardProviderRegistry } = (await import(
+  "../../src/providers/registry.ts"
+) as any);
+const { PngpasteProvider } = (await import(
+  "../../src/providers/mac-pngpaste.ts"
+) as any);
+const { OsascriptPublicPngProvider } = (await import(
+  "../../src/providers/mac-osascript-publicpng.ts"
+) as any);
+const { OsascriptPngfProvider } = (await import(
+  "../../src/providers/mac-osascript-pngf.ts"
+) as any);
+const shellEnvironmentModule = (await import("../../src/shell-environment.ts") as any);
+const configModule = (await import("../../src/config.ts") as any);
+const keybindingsModule = (await import("../../src/keybindings.ts") as any);
+const commandRunnerModule = (await import("../../src/providers/command-runner.ts") as any);
 
 const { buildNamespaceWrappedCommand, isTmuxSession } = shellEnvironmentModule;
 const { loadImageToolsConfig } = configModule;
 const { getImagePasteShortcuts } = keybindingsModule;
 const { defaultCommandRunner } = commandRunnerModule;
 
-const { readClipboardImage, buildDefaultClipboardProviderRegistry } = await import(
-  pathToFileURL(join(TEST_DIST_DIR, "src", "clipboard.js")).href
-);
-const { NativeModuleProvider } = await import(
-  pathToFileURL(join(TEST_DIST_DIR, "src", "providers", "native-module.js")).href
-);
-const { WlPasteProvider } = await import(
-  pathToFileURL(join(TEST_DIST_DIR, "src", "providers", "wl-paste.js")).href
-);
-const { XclipProvider } = await import(
-  pathToFileURL(join(TEST_DIST_DIR, "src", "providers", "xclip.js")).href
-);
-const { PowerShellFormsProvider } = await import(
-  pathToFileURL(join(TEST_DIST_DIR, "src", "providers", "powershell-forms.js")).href
-);
+const { readClipboardImage, buildDefaultClipboardProviderRegistry } = (await import(
+  "../../src/clipboard.ts"
+) as any);
+const { NativeModuleProvider } = (await import(
+  "../../src/providers/native-module.ts"
+) as any);
+const { WlPasteProvider } = (await import(
+  "../../src/providers/wl-paste.ts"
+) as any);
+const { XclipProvider } = (await import(
+  "../../src/providers/xclip.ts"
+) as any);
+const { PowerShellFormsProvider } = (await import(
+  "../../src/providers/powershell-forms.ts"
+) as any);
 
 test("provider registry preserves insertion order for same-priority providers", () => {
   const registry = new ClipboardProviderRegistry([
@@ -653,8 +612,7 @@ test("macOS osascript PNGf provider isAvailable returns false when commandExists
   assert.equal(provider.isAvailable({ platform: "darwin", environment: {} }), false);
 });
 
-test.after(() => {
-  rmSync(TEST_DIST_DIR, { recursive: true, force: true });
+afterAll(() => {
 });
 
 test("provider registry sorts eligible providers and stops after first image", async () => {

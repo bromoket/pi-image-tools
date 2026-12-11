@@ -1,49 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { join } from "node:path";
-import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { test } from "bun:test";
 
 const EXTENSION_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const TEST_DIST_DIR = join(EXTENSION_ROOT, ".test-fallback-dist");
-const TSCONFIG_PATH = join(TEST_DIST_DIR, "tsconfig.test.json");
-const NPX_COMMAND = process.platform === "win32" ? (process.env.ComSpec || "cmd.exe") : "npx";
 
-function compileTestModules() {
-  rmSync(TEST_DIST_DIR, { recursive: true, force: true });
-  mkdirSync(TEST_DIST_DIR, { recursive: true });
-  writeFileSync(
-    TSCONFIG_PATH,
-    `${JSON.stringify(
-      {
-        compilerOptions: {
-          target: "ES2022",
-          module: "ESNext",
-          moduleResolution: "Bundler",
-          noEmit: false,
-          noCheck: true,
-          outDir: TEST_DIST_DIR,
-          rootDir: EXTENSION_ROOT,
-          skipLibCheck: true,
-        },
-        include: ["../src/clipboard.ts", "../src/image-transcode.ts", "../src/shell-environment.ts", "../src/powershell.ts", "../src/powershell-*.ts"],
-        exclude: ["../node_modules", "../.test-fallback-dist", "../test"],
-      },
-      null,
-      2,
-    )}\n`,
-    "utf-8",
-  );
-  const commandArgs =
-    process.platform === "win32"
-      ? ["/d", "/s", "/c", `npx --yes -p typescript@5.7.3 tsc -p ${TSCONFIG_PATH}`]
-      : ["--yes", "-p", "typescript@5.7.3", "tsc", "-p", TSCONFIG_PATH];
-  execFileSync(NPX_COMMAND, commandArgs, { cwd: EXTENSION_ROOT, stdio: "pipe" });
-}
-compileTestModules();
 
-const { readClipboardText } = await import(pathToFileURL(join(TEST_DIST_DIR, "src", "clipboard.js")).href);
+
+const { readClipboardText } = (await import("../src/clipboard.ts") as any);
 
 const textReader = (value) => async () => Buffer.from(value, "utf8");
 const rejectingReader = () => Promise.reject(new Error("reader unavailable"));
