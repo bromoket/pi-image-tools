@@ -1,8 +1,8 @@
 {
   "name": "pi-image-tools",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "private": true,
-  "description": "Image attachment and rendering extension for Pi TUI",
+  "description": "Image attachments for Pi: numbered [Image #N] tokens, a draft thumbnail strip and fast inline previews",
   "type": "module",
   "main": "./index.ts",
   "exports": {
@@ -78,5 +78,8 @@
   "devDependencies": {
     "typescript": "5.9.3",
     "@types/bun": "^1.3.0"
-  }
+  },
+  "contributors": [
+    "bromoket (https://github.com/bromoket)"
+  ]
 }
