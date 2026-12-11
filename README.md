@@ -1,115 +1,112 @@
 <div align="center">
 
-# pi-image-tools (bromoket fork)
+# 🖼️ pi-image-tools
 
-Private, updateable fork of [MasuRii/pi-image-tools](https://github.com/MasuRii/pi-image-tools), integrated
-for the owner's Pi harness. It keeps upstream MIT attribution and adds stable/cached rendering,
-display-size worker thumbnails, ordinary-text paste fallback, durable agent-root configuration and
-Atelier split-pane top-crop recovery. It registers **no slash commands** and remains the single image owner.
+**Paste images into [Pi](https://github.com/earendil-works/pi) like a chat app: numbered `[Image #N]` tokens,
+a live thumbnail strip above the composer, and fast inline previews that stay put while you scroll.**
 
-[![npm version](https://img.shields.io/npm/v/pi-image-tools?style=for-the-badge)](https://www.npmjs.com/package/pi-image-tools)
-[![License](https://img.shields.io/github/license/MasuRii/pi-image-tools?style=for-the-badge)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux%20%7C%20Windows-blue?style=for-the-badge)]()
+[![CI](https://github.com/bromoket/pi-image-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/bromoket/pi-image-tools/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/bromoket/pi-image-tools?sort=semver)](https://github.com/bromoket/pi-image-tools/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Pi extension](https://img.shields.io/badge/Pi-extension-7aa2f7)](https://github.com/earendil-works/pi)
+[![Bun](https://img.shields.io/badge/tested%20with-Bun-f9f1e1?logo=bun&logoColor=black)](https://bun.sh)
+![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20WSL2-555)
 
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/Y8Y01PSSVR)
+<img src="docs/img/draft-strip.png" alt="Three pasted images previewed as thumbnails with [Image #1] to [Image #3] labels above the Pi composer" width="900">
 
-Image attachment and preview extension for the **Pi coding agent**.
-`pi-image-tools` lets you attach clipboard images or recent screenshots to your next user message, then preview them inline in the TUI before the message is sent.
-<img width="1360" height="752" alt="image" src="https://github.com/user-attachments/assets/c7b462c4-6316-495e-a3fa-5a7e22edd91f" />
+<sub>Three pasted images, each with its token in the draft, previewed before sending.</sub>
 
 </div>
 
-## Features
+---
 
-- **Clipboard image attach** with configurable keyboard shortcuts (no commands)
-- **Draft image strip**: every image pasted into the current draft is shown as a thumbnail with its `[Image #N]` label before sending, directly above the composer
-- **Numbered atomic tokens**: `[Image #N]` is one unit in the editor (cursor, Backspace/Delete, undo), and images follow their own markers
-- **Inline preview rendering** in the TUI chat after the message is sent
-- **Cross-platform clipboard backends** with platform-specific fallbacks
-- **Recent-cache persistence** of clipboard images (backend retained for integrations)
-- **Terminal image safety** that preserves inline image protocol rows during width fitting
-- **Agent-directory configuration** that survives `pi update` (package-dir legacy fallback)
+> [!NOTE]
+> This is a standalone continuation of [**MasuRii/pi-image-tools**](https://github.com/MasuRii/pi-image-tools)
+> (MIT), based on its v1.4.0. Everything MasuRii built is still here; this repository adds the draft
+> workflow, the rendering performance work and the fixes listed under [What's new](#-whats-new-compared-with-upstream).
+> See [Credits](#-credits) for everyone whose work this builds on.
 
-## Platform support
+## ✨ Features
 
-| Platform | Clipboard paste | Recent-cache backend | Notes |
-|----------|-----------------|---------------------|-------|
-| Windows | Yes | Yes | Uses native clipboard module first, then PowerShell fallback |
-| Linux | Yes | Yes | Requires a graphical session; uses `wl-paste` or `xclip`, then native module fallback |
-| WSL2 (WSLg) | Yes | Yes | Linux providers see Windows clipboard images as `image/bmp`; install ImageMagick (`magick`/`convert`) so they can be transcoded to PNG before attaching |
-| macOS | Yes | Yes | Uses `pngpaste` first, then `osascript` and native module fallbacks |
-| Termux / headless Linux | No | Limited | Clipboard image paste is disabled without a graphical session |
+| | Feature | What you get |
+|---|---|---|
+| 📋 | **Paste what you see** | One shortcut attaches the clipboard image. If the clipboard holds text instead, it pastes the text, so the shortcut is safe to use for everything. |
+| 🔢 | **Numbered atomic tokens** | Each image becomes an `[Image #N]` token drawn in an accent colour. The cursor treats it as one character; Backspace removes token *and* image; undo brings both back. |
+| 🎞️ | **Draft image strip** | Thumbnails of every image in the current draft, side by side with their labels, directly above the composer. Delete a token and its thumbnail goes; overflow shows `+N more`. |
+| 🎯 | **Images follow their tokens** | Delete `[Image #1]` from three and the model receives exactly #2 and #3, renumbered to match what it sees. |
+| ⚡ | **Fast inline previews** | Sent images render inline in the chat. Image objects and rendered lines are cached per width, and oversized images are downscaled once in Pi's worker, so scrolling does not re-upload pixels. |
+| 🧭 | **Scroll-safe rendering** | Previews keep their column in narrowed fullscreen panes (Atelier split view), and never hide or swallow clicks on **Jump to latest message**. |
+| 🧩 | **Plays well with others** | No editor or footer replacement and no global patches: works with Pi's editor, Atelier and Zentui. |
+| 🖥️ | **Cross-platform clipboard** | Wayland, X11, WSLg, macOS and Windows readers with automatic fallbacks; BMP/TIFF clipboard images are transcoded to PNG. |
+| 🛡️ | **Safe by default** | Allowlisted helper commands only, a payload size limit, no slash commands, configuration that survives `pi update`, and debug logging off by default. |
 
-## Installation
+<div align="center">
+<img src="docs/img/jump-indicator.png" alt="The Jump to latest message indicator stays visible above inline images" width="900">
+<br><sub>Inline images are cropped one row short of the <b>Jump to latest message</b> label instead of covering it.</sub>
+</div>
 
-### Extension folder
-
-Place this folder in one of these locations:
-
-| Scope | Path |
-|-------|------|
-| Global default | `~/.pi/agent/extensions/pi-image-tools` (respects `PI_CODING_AGENT_DIR`) |
-| Project | `.pi/extensions/pi-image-tools` |
-
-Pi auto-discovers extensions in those paths.
-
-### Via npm
+## 🚀 Install
 
 ```bash
-pi install npm:pi-image-tools
+pi install git:github.com/bromoket/pi-image-tools          # follow main
+pi install git:github.com/bromoket/pi-image-tools@v1.7.0   # or pin a release
 ```
 
-Pi supplies its own TUI/coding-agent modules at runtime. This fork declares them only as `*` peers;
-never install or bundle physical copies, because duplicate TUI registries make partially scrolled Kitty
-images disappear. The harness installs the branch-tracking private Git source
-`git:github.com/bromoket/pi-image-tools`, not the upstream npm package.
+Pi provides `@earendil-works/pi-tui` and `@earendil-works/pi-coding-agent` at runtime; this package only
+declares them as peers. Do not install or bundle separate copies: two TUI registries make partially
+scrolled images disappear.
 
-### Via Git
+<details>
+<summary>Manual install (extension folder)</summary>
 
-```bash
-pi install git:github.com/bromoket/pi-image-tools
-```
+Copy or clone the repository to `~/.pi/agent/extensions/pi-image-tools` (or `$PI_CODING_AGENT_DIR/extensions/…`)
+for every project, or `.pi/extensions/pi-image-tools` for one project. Pi discovers it on the next start.
+</details>
 
-## Usage
+## 🎬 Usage
 
-1. Copy or cut an image anywhere, then press the paste shortcut below. If the clipboard holds an
-   image, it attaches to your next message and a preview renders in the chat. If it holds plain
-   text or a path, do nothing: Pi's native paste handles those.
-2. Send the message; the attached images are delivered to the model and previewed inline.
+1. Copy an image anywhere: a screenshot, a browser image, a file manager image.
+2. Press the paste shortcut (`ctrl+alt+v` by default; see [Shortcuts](#shortcuts)). An `[Image #1]` token appears
+   at the cursor and its thumbnail appears above the composer.
+3. Keep typing, paste more, move tokens around, or delete them. The strip follows the text.
+4. Send. The model receives the images in token order, and each one is previewed inline in the chat.
 
-## Configuration
+## 🖥️ Terminal and platform support
 
-### Environment variables
+**Previews** use Pi's own image support plus optional Sixel:
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `PI_IMAGE_TOOLS_RECENT_DIRS` | Semicolon-separated directories to search for recent images | Platform defaults listed below |
-| `PI_IMAGE_TOOLS_RECENT_CACHE_DIR` | Custom cache directory for clipboard-pasted images | OS temp dir + `pi-image-tools/recent-cache` |
-| `PI_IMAGE_TOOLS_MAX_IMAGE_BYTES` | Maximum accepted image payload size before attachment, recent-cache writes, and preview conversion | `20971520` (20 MB) |
+| Terminal | Inline previews | Draft thumbnails |
+|---|---|---|
+| Kitty graphics terminals (kitty, Ghostty, WezTerm) | ✅ native | ✅ side by side |
+| iTerm2 inline images | ✅ native | labels only |
+| Windows Terminal and other Sixel terminals | ✅ through Sixel when a converter is present* | labels only |
+| Anything else | text placeholder | labels only |
 
-Example:
+<sub>* Linux: `img2sixel` on `PATH` (Debian/Ubuntu `libsixel-bin`, Arch `libsixel`). Windows: an installed
+PowerShell `Sixel` module. Nothing is installed automatically.</sub>
 
-```powershell
-$env:PI_IMAGE_TOOLS_RECENT_DIRS = "C:\Users\me\Pictures\Screenshots;D:\Shares\Screens"
-```
+**Clipboard** readers, tried in order:
 
-### Runtime config
+| Platform | Readers | Notes |
+|---|---|---|
+| Linux (Wayland) | `wl-paste` → native module | Install `wl-clipboard` |
+| Linux (X11) | `xclip` → native module | Install `xclip` |
+| WSL2 (WSLg) | `wl-paste` → native module | Windows images arrive as `image/bmp`; install ImageMagick so they are converted to PNG |
+| macOS | `pngpaste` → `osascript` → native module | `brew install pngpaste` is the fastest path |
+| Windows | native module → PowerShell `System.Windows.Forms` | Works out of the box |
+| Termux / headless | — | Needs a graphical session |
 
-The preferred config file lives at the Pi agent-directory root and therefore survives every
-`pi update`:
+## ⚙️ Configuration
+
+Configuration lives at the agent-directory root, so package updates never erase it:
 
 ```text
-~/.pi/agent/pi-image-tools.json
-$PI_CODING_AGENT_DIR/pi-image-tools.json when PI_CODING_AGENT_DIR is set
+~/.pi/agent/pi-image-tools.json          ($PI_CODING_AGENT_DIR/pi-image-tools.json when set)
 ```
-
-A `config.json` at the extension/package root is still honoured as a legacy fallback, but that
-location is wiped by package updates; use the agent-directory file instead.
-
-Starter template:
 
 ```json
 {
+  "enabled": true,
   "debug": false,
   "shortcuts": {
     "pasteImage": ["ctrl+alt+v"],
@@ -119,226 +116,126 @@ Starter template:
 }
 ```
 
-See `config/config.example.json` for the same template.
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | Turn the extension off without uninstalling it. |
+| `debug` | `false` | Append diagnostics to `debug/debug.log` in the package directory (redacted, asynchronous). |
+| `shortcuts.pasteImage` | platform default | One shortcut or a list; `[]` disables the shortcut. |
+| `shortcuts.avoidBuiltinConflicts` | `true` | Skip any configured shortcut that Pi already uses. |
+| `shortcuts.suppressBuiltinConflictWarnings` | `true` | Same mechanism, for silencing Pi's startup conflict warning. |
 
-#### Debug logging
+A `config.json` in the package directory is still read as a legacy fallback. Changes apply on the next
+start or `/reload`.
 
-Debug logging is disabled by default. Set `debug` to `true` to append debug events to `debug/debug.log` inside the extension directory:
+| Environment variable | Default | Meaning |
+|---|---|---|
+| `PI_IMAGE_TOOLS_MAX_IMAGE_BYTES` | `20971520` (20 MB) | Largest image accepted for attachment, caching or preview conversion |
+| `PI_IMAGE_TOOLS_RECENT_CACHE_DIR` | `<tmp>/pi-image-tools/recent-cache` | Where pasted images are cached |
+| `PI_IMAGE_TOOLS_RECENT_DIRS` | platform screenshot folders | Semicolon-separated folders for the recent-image backend |
 
-```json
-{
-  "debug": true,
-  "shortcuts": {
-    "pasteImage": ["ctrl+alt+v"],
-    "avoidBuiltinConflicts": true,
-    "suppressBuiltinConflictWarnings": true
-  }
-}
-```
+### Shortcuts
 
-When `debug` is `false` or omitted, no debug log file is opened or written.
+<details>
+<summary>Choosing and debugging shortcuts</summary>
 
-#### Custom shortcuts
+- `pasteImage` accepts `"ctrl+alt+v"` or `["ctrl+alt+v", "alt+v", "f8"]`.
+- When it is omitted, a non-conflicting default is used; if you disable or rebind Pi's own
+  `app.clipboard.pasteImage`, that key is handed back to this extension automatically.
+- With conflict avoidance on, shortcuts Pi already uses (for example `ctrl+p`) are simply not registered,
+  so Pi has nothing to warn about. With both options off, Pi resolves conflicts itself; reserved Pi
+  shortcuts can never be taken by an extension. Free one in `~/.pi/agent/keybindings.json` first.
+- Terminals, tmux, SSH or the OS may swallow complex chords such as `ctrl+shift+alt+v`. If a shortcut does
+  nothing, try `ctrl+alt+v`, `alt+p` or a function key.
+</details>
 
-Set `shortcuts.pasteImage` to choose the exact shortcuts registered by `pi-image-tools`. The value can be a single shortcut string or an array of shortcut strings. Add multiple entries when you want several key combinations to run the same paste-image action:
+<details>
+<summary>Recent-image locations (integration backend)</summary>
 
-```json
-{
-  "debug": false,
-  "shortcuts": {
-    "pasteImage": ["ctrl+alt+v", "alt+v", "ctrl+shift+v"],
-    "avoidBuiltinConflicts": true,
-    "suppressBuiltinConflictWarnings": true
-  }
-}
-```
+The recent-image backend is kept for integrations; there is no picker command. It searches the paste cache
+first, then:
 
-A single shortcut is also valid:
+- **Linux:** `~/Pictures/Screenshots`, then screenshot-like names in `~/Pictures`, `~/Downloads`, `~/Desktop`
+- **macOS:** screenshot-like names in `~/Desktop`, `~/Downloads`, then `~/Pictures/Screenshots`, `~/Pictures`
+- **Windows:** `~/Pictures/Screenshots`, `~/OneDrive/Pictures/Screenshots`, screenshot-like names in `~/Desktop`
 
-```json
-{
-  "debug": false,
-  "shortcuts": {
-    "pasteImage": "ctrl+alt+v",
-    "avoidBuiltinConflicts": true,
-    "suppressBuiltinConflictWarnings": true
-  }
-}
-```
+Formats: PNG, JPEG, WebP, GIF, BMP.
+</details>
 
-Config changes are applied the next time the extension loads, so restart Pi or reload extensions after editing `config.json`.
+## 🔬 How it works
 
-Not every terminal can transmit every key combination to Pi. Triple-modifier shortcuts such as `ctrl+shift+alt+v` may be intercepted by the OS, terminal, shell, SSH, or tmux before Pi can see them. If a configured shortcut does not work, try a simpler shortcut such as `ctrl+alt+v`, `ctrl+shift+v`, `alt+p`, `f8`, or another function key.
+<details>
+<summary>Rendering internals, for the curious</summary>
 
-Keep `shortcuts.avoidBuiltinConflicts` set to `true` to skip configured paste-image shortcuts that overlap any effective Pi built-in shortcut. Keep `shortcuts.suppressBuiltinConflictWarnings` set to `true` when your goal is specifically to remove Pi's startup conflict warning noise. Both options use the same safe mechanism: `pi-image-tools` does not register the overlapping shortcut, so Pi has nothing to warn about. For example, `ctrl+p` is skipped because Pi uses it for built-in model/session actions.
+- **Tokens.** The live editor *instance's* `segment()` is wrapped, the same mechanism pi-tui uses for
+  `[paste #N]` markers. That makes `[Image #N]` atomic and coloured without replacing the editor class or
+  patching prototypes. Look-alike text you type yourself stays plain.
+- **Draft strip.** An above-editor widget, re-registered on each paste so it sits directly above the
+  composer. Each image is downscaled once in Pi's resize worker; thumbnail-sized images draw in the same
+  frame, larger ones show `loading` until ready. Thumbnails are at most 24 × 5 cells.
+- **Inline previews.** Up to three images per message. `Image` instances and rendered lines are cached per
+  width, so repaints do not re-transmit graphics. Protocol rows (Kitty, iTerm2, Sixel) are never cut by
+  width fitting.
+- **Viewport care.** In narrowed fullscreen panes a top-clipped Kitty image is re-anchored before Atelier's
+  overlay composition. On the bottom row, an image is cropped one row short of the
+  *Jump to latest message* label, and lifted out while the label draws when it only shares the row. The
+  hook is instance-local, obtains TUI access through an empty widget, and is disposed with the session.
+- **Safety.** Clipboard and transcode helpers run from an allowlist with no shell interpolation; payloads over
+  the size limit are rejected before attachment, caching or conversion.
+</details>
 
-If both options are `false`, Pi handles conflicts itself. Non-reserved built-in conflicts may be taken over by `pi-image-tools`, but Pi can still print a startup warning. Reserved built-in shortcuts cannot be stolen through the extension shortcut API; Pi skips those registrations before `pi-image-tools` can handle them. To use a reserved Pi shortcut, rebind or disable the relevant built-in action in `~/.pi/agent/keybindings.json`, then restart Pi or reload extensions.
+## 🆕 What's new compared with upstream
 
-Use an empty array to disable the extension's paste-image shortcuts. The extension registers no commands;
-clipboard/recent-cache helpers remain internal integration surfaces:
+| Version | Highlights |
+|---|---|
+| **1.7.0** | Standalone repository with CI, CodeQL, Dependabot, tagged releases and a protected `main`; test suite ported to TypeScript on Bun. |
+| **1.6.1** | Images never cover or block the fullscreen **Jump to latest message** indicator. |
+| **1.6.0** | Draft image strip: thumbnails with `[Image #N]` labels above the composer, following edits, undo and submit. |
+| **1.5.0** | Numbered atomic `[Image #N]` tokens in an accent colour; images follow their own tokens (fixes the wrong image being sent after deleting one). |
+| **1.4.1** | Cached native images and lines, one-time worker downscaling, Atelier split-pane recovery, text fallback when the clipboard has no image, configuration at the agent root, no slash commands, host-owned Pi peers. |
 
-```json
-{
-  "debug": false,
-  "shortcuts": {
-    "pasteImage": [],
-    "avoidBuiltinConflicts": true,
-    "suppressBuiltinConflictWarnings": true
-  }
-}
-```
+Full history, including MasuRii's releases up to 1.4.0, is in [CHANGELOG.md](CHANGELOG.md).
 
-If `shortcuts.pasteImage` is omitted, `pi-image-tools` uses non-conflicting defaults and automatically restores the previous primary shortcut when Pi's built-in `app.clipboard.pasteImage` binding is disabled or rebound.
+## 🩺 Troubleshooting
 
-## Default recent-image search locations
+| Symptom | Fix |
+|---|---|
+| "No image found in clipboard" | Copy the image itself, not a file path; on Linux use a graphical session |
+| Linux paste does nothing | Install `wl-clipboard` (Wayland) or `xclip` (X11) |
+| WSL paste fails with `image/bmp` | Install ImageMagick (`magick` or `convert`) |
+| No inline preview | Your terminal needs Kitty graphics, iTerm2 images or Sixel; otherwise only labels show |
+| Sixel warning on start | Install `img2sixel` (Linux) or the PowerShell `Sixel` module (Windows), then restart Pi |
+| Shortcut ignored | See [Shortcuts](#shortcuts); try a simpler chord |
 
-### Windows
-
-1. Cache directory for clipboard-pasted images
-2. `~/Pictures/Screenshots`
-3. `~/OneDrive/Pictures/Screenshots`
-4. `~/Desktop` filtered to screenshot-like names
-
-### Linux
-
-1. Cache directory for clipboard-pasted images
-2. `~/Pictures/Screenshots`
-3. `~/Pictures` filtered to screenshot-like names
-4. `~/Downloads` filtered to screenshot-like names
-5. `~/Desktop` filtered to screenshot-like names
-
-### macOS
-
-1. Cache directory for clipboard-pasted images
-2. `~/Desktop` filtered to screenshot-like names
-3. `~/Downloads` filtered to screenshot-like names
-4. `~/Pictures/Screenshots`
-5. `~/Pictures` filtered to screenshot-like names
-
-Supported image formats:
-- `.png`
-- `.jpg`
-- `.jpeg`
-- `.webp`
-- `.gif`
-- `.bmp`
-
-## Rendering details
-
-### Draft image strip
-
-While composing, every image whose `[Image #N]` marker is in the draft is shown as a thumbnail row:
-
-- placed directly above the composer, below other above-editor widgets such as a status line (the widget re-registers on each paste so Pi lists it last)
-- thumbnails sit side by side, at most 24 × 5 cells each, with their accent-coloured `[Image #N]` label underneath; images that do not fit the width are summarised as `+N more`
-- visibility follows the editor text: deleting a token hides its thumbnail on the next frame, and undo brings it back; submitting or starting a new session clears the strip
-- each draft image is downscaled once in Pi's resize worker; thumbnail-sized images are drawn in the same frame, larger ones show `loading` until ready (`no preview` if preparation fails)
-- side-by-side thumbnails need Kitty graphics; other terminals get one line of labels
-
-
-When you queue one or more images, the extension renders an inline preview inside the user message area.
-
-Preview behavior:
-- up to **3 images** are previewed per message
-- Sixel rendering is attempted on Windows when the PowerShell `Sixel` module is already installed and on Linux when `img2sixel` is available on `PATH`
-- no PowerShell modules or Linux packages are installed automatically at runtime
-- native TUI image rendering is used as the fallback
-- native TUI rendering uses stable `Image` instances and width-keyed lines instead of retransmitting on every repaint
-- previews larger than the display width are resized once through Pi's worker before terminal rendering
-- narrowed fullscreen panes recover a top-clipped Kitty anchor before Atelier overlay composition; full-width native handling is left untouched
-- the fullscreen "Jump to latest message" indicator stays readable and clickable: an image reaching its row is cropped to end just above it (or kept at its own column when it does not reach the label)
-- the compatibility hook is instance-local, lifecycle-disposed, and obtains TUI access through an empty widget; it never replaces the editor/footer or patches terminal writes
-- image payloads over `PI_IMAGE_TOOLS_MAX_IMAGE_BYTES` are rejected before attachment, recent-cache writes, or Sixel conversion
-- inline width fitting now preserves Sixel, Kitty, and iTerm image protocol rows instead of truncating them like plain text
-
-### Clipboard readers
-
-`pi-image-tools` uses the first available clipboard backend for the current platform:
-
-- **Windows**
-  - `@mariozechner/clipboard`
-  - PowerShell `System.Windows.Forms.Clipboard`
-- **Linux**
-  - `wl-paste` (`wl-clipboard`) in Wayland sessions
-  - `xclip` in X11 sessions
-  - `@mariozechner/clipboard` fallback
-- **macOS**
-  - `pngpaste`
-  - `osascript` PNG clipboard readers
-  - `@mariozechner/clipboard` fallback
-
-If a platform-specific reader exists but no image is currently on the clipboard, the command returns a normal “No image found in clipboard” message. If no usable reader exists at all, the extension surfaces a setup-oriented error.
-
-## Project structure
-
-```text
-pi-image-tools/
-├── index.ts                    # Root entrypoint for Pi auto-discovery
-├── src/
-│   ├── index.ts                # Extension bootstrap and message flow
-│   ├── commands.ts             # /paste-image command registration
-│   ├── clipboard.ts            # Cross-platform clipboard image reading
-│   ├── config.ts               # Runtime config loading and validation
-│   ├── debug-logger.ts         # File-based debug logging
-│   ├── errors.ts               # Shared error normalization
-│   ├── image-mime.ts           # Shared image MIME and extension mapping
-│   ├── image-size.ts           # Shared image byte-size limits
-│   ├── recent-images.ts        # Recent image discovery and cache management
-│   ├── image-preview.ts        # Preview building and Sixel/native rendering
-│   ├── attachment-tokens.ts    # Numbered atomic [Image #N] tokens and draft image queue
-│   ├── draft-preview.ts        # Draft image strip widget (thumbnails, async preparation)
-│   ├── draft-preview-layout.ts # Pure layout of the strip (columns, labels, overflow)
-│   ├── inline-user-preview.ts  # Inline preview patching for user messages
-│   ├── keybindings.ts          # Keyboard shortcut registration
-│   ├── powershell.ts           # Shared PowerShell command runner
-│   ├── sixel-protocol.ts       # Sixel protocol normalization and render lines
-│   ├── terminal-image-width.ts # Terminal image width settings resolution
-│   └── types.ts                # Shared TypeScript types
-└── config/
-    └── config.example.json     # Starter runtime config
-```
-
-## Troubleshooting
-
-| Issue | Solution |
-|-------|----------|
-| `No image found in clipboard` | Confirm you copied an actual image, not text or a file path |
-| Linux clipboard paste fails | Make sure you are in a graphical session and install `wl-clipboard` or `xclip` |
-| Recent picker is empty | Add directories via `PI_IMAGE_TOOLS_RECENT_DIRS` or paste images from clipboard first so they enter the recent cache |
-| `/paste-image recent` says it requires interactive mode | Run Pi in interactive TUI mode |
-| Sixel preview warning appears | On Linux, install `img2sixel` (for example from `libsixel-bin`); on Windows, install the PowerShell `Sixel` module and restart Pi |
-
-Manual Sixel installation examples:
+## 🛠️ Development
 
 ```bash
-# Debian/Ubuntu
-sudo apt install libsixel-bin
+bun install
+bun run check        # typecheck + tests
+bun test             # tests only
 ```
 
-```powershell
-Install-Module -Name Sixel -Scope CurrentUser -Force -AllowClobber
-```
+Pull requests are welcome. CI runs the same `bun run check` on Linux, macOS and Windows. Please report
+security issues privately as described in [SECURITY.md](SECURITY.md).
 
-## Development
+## 🙏 Credits
 
-```bash
-# Type-check
-npm run build
+- **[MasuRii](https://github.com/MasuRii)**: original author of [pi-image-tools](https://github.com/MasuRii/pi-image-tools)
+  (clipboard providers, Sixel pipeline, recent-image cache, configuration). This repository continues from
+  its v1.4.0 under the MIT license.
+- **Upstream contributors:** [@codeviking428](https://github.com/codeviking428) (WSL/BMP transcoding,
+  [MasuRii#9](https://github.com/MasuRii/pi-image-tools/pull/9)),
+  [@gaodes](https://github.com/gaodes) (macOS shortcut conflict report,
+  [MasuRii#8](https://github.com/MasuRii/pi-image-tools/issues/8)),
+  [@danielcherubini](https://github.com/danielcherubini) (built-in paste shortcut report).
+- **[earendil-works/pi](https://github.com/earendil-works/pi)**: Pi and pi-tui, whose image components,
+  resize worker and editor segments this extension builds on.
+- **Integrations tested against:** [pi-atelier](https://github.com/michaelmjhhhh/pi-atelier) by michaelmjhhhh
+  and [pi-zentui](https://github.com/lmilojevicc/pi-zentui) by lmilojevicc.
+- **Tools used at runtime when present:** [@mariozechner/clipboard](https://www.npmjs.com/package/@mariozechner/clipboard),
+  [wl-clipboard](https://github.com/bugaevc/wl-clipboard), [xclip](https://github.com/astrand/xclip),
+  [pngpaste](https://github.com/jcsalterego/pngpaste), [libsixel](https://github.com/saitoha/libsixel),
+  [ImageMagick](https://imagemagick.org) and the PowerShell [Sixel](https://github.com/trackd/Sixel) module.
 
-# Run tests
-npm run test
+## 📄 License
 
-# Full verification
-npm run check
-```
-
-## Related Pi Extensions
-
-- [pi-tool-display](https://github.com/MasuRii/pi-tool-display) — Compact tool rendering and diff visualization
-- [pi-hide-messages](https://github.com/MasuRii/pi-hide-messages) — Hide older chat messages without losing context
-- [pi-startup-redraw-fix](https://github.com/MasuRii/pi-startup-redraw-fix) — Fix terminal redraw glitches on startup
-- [pi-smart-voice-notify](https://github.com/MasuRii/pi-smart-voice-notify) — Multi-channel TTS and sound notifications
-
-## License
-
-[MIT](LICENSE)
+[MIT](LICENSE). Original work © 2026 MasuRii; changes in this repository © 2026 bromoket.

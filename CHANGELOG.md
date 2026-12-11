@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.7.0] - 2026-12-11
+
+### Changed
+- Standalone repository (continuing MasuRii/pi-image-tools v1.4.0): rewritten README with credits, CI on Linux, macOS and Windows, CodeQL, Dependabot for Bun and GitHub Actions, a protected `main`, private vulnerability reporting and tag-driven GitHub releases.
+- Test suite ported from Node `node --test` JavaScript to TypeScript on Bun; `bun run check` typechecks sources and tests.
+
 ## [1.6.1] - 2026-12-05
 
 ### Fixed
