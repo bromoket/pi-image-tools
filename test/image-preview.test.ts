@@ -1,15 +1,11 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import test from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { test, afterAll } from "bun:test";
+import { fileURLToPath } from "node:url";
 
 const EXTENSION_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const TEST_DIST_DIR = join(EXTENSION_ROOT, ".test-dist");
-const TSCONFIG_PATH = join(TEST_DIST_DIR, "tsconfig.test.json");
-const NPX_COMMAND = process.platform === "win32" ? (process.env.ComSpec || "cmd.exe") : "npx";
 const SAMPLE_IMAGE = {
   type: "image",
   data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=",
@@ -19,48 +15,7 @@ const DEFAULT_AGENT_ENV = "PI_CODING_AGENT_DIR";
 const DISABLE_SIXEL_ENV = "PI_IMAGE_TOOLS_DISABLE_SIXEL";
 const FORCE_SIXEL_ENV = "PI_IMAGE_TOOLS_FORCE_SIXEL";
 
-function compileTestModules() {
-  rmSync(TEST_DIST_DIR, { recursive: true, force: true });
-  mkdirSync(TEST_DIST_DIR, { recursive: true });
-  writeFileSync(
-    TSCONFIG_PATH,
-    `${JSON.stringify(
-      {
-        compilerOptions: {
-          target: "ES2022",
-          module: "ESNext",
-          moduleResolution: "Bundler",
-          noEmit: false,
-          noCheck: true,
-          outDir: TEST_DIST_DIR,
-          rootDir: EXTENSION_ROOT,
-          skipLibCheck: true,
-          resolveJsonModule: true,
-        },
-        include: ["../index.ts", "../src/**/*.ts"],
-        exclude: ["../node_modules", "../.test-dist", "../test"],
-      },
-      null,
-      2,
-    )}\n`,
-    "utf-8",
-  );
 
-  const commandArgs =
-    process.platform === "win32"
-      ? [
-          "/d",
-          "/s",
-          "/c",
-          `npx --yes -p typescript@5.7.3 tsc -p ${TSCONFIG_PATH}`,
-        ]
-      : ["--yes", "-p", "typescript@5.7.3", "tsc", "-p", TSCONFIG_PATH];
-
-  execFileSync(NPX_COMMAND, commandArgs, {
-    cwd: EXTENSION_ROOT,
-    stdio: "pipe",
-  });
-}
 
 function writeJson(path, value) {
   mkdirSync(dirname(path), { recursive: true });
@@ -92,7 +47,7 @@ function withEnv(overrides, run) {
     if (value === undefined) {
       delete process.env[key];
     } else {
-      process.env[key] = value;
+      process.env[key] = value as string;
     }
   }
 
@@ -103,27 +58,26 @@ function withEnv(overrides, run) {
       if (value === undefined) {
         delete process.env[key];
       } else {
-        process.env[key] = value;
+        process.env[key] = value as string;
       }
     }
   }
 }
 
-compileTestModules();
 
-const imagePreviewModule = await import(pathToFileURL(join(TEST_DIST_DIR, "src", "image-preview.js")).href);
-const terminalWidthModule = await import(
-  pathToFileURL(join(TEST_DIST_DIR, "src", "terminal-image-width.js")).href
-);
-const imageMimeModule = await import(pathToFileURL(join(TEST_DIST_DIR, "src", "image-mime.js")).href);
-const clipboardModule = await import(pathToFileURL(join(TEST_DIST_DIR, "src", "clipboard.js")).href);
-const recentImagesModule = await import(pathToFileURL(join(TEST_DIST_DIR, "src", "recent-images.js")).href);
-const sixelProtocolModule = await import(pathToFileURL(join(TEST_DIST_DIR, "src", "sixel-protocol.js")).href);
-const inlineUserPreviewModule = await import(pathToFileURL(join(TEST_DIST_DIR, "src", "inline-user-preview.js")).href);
+const imagePreviewModule = (await import("../src/image-preview.ts") as any);
+const terminalWidthModule = (await import(
+  "../src/terminal-image-width.ts"
+) as any);
+const imageMimeModule = (await import("../src/image-mime.ts") as any);
+const clipboardModule = (await import("../src/clipboard.ts") as any);
+const recentImagesModule = (await import("../src/recent-images.ts") as any);
+const sixelProtocolModule = (await import("../src/sixel-protocol.ts") as any);
+const inlineUserPreviewModule = (await import("../src/inline-user-preview.ts") as any);
 const codingAgentModule = await import("@earendil-works/pi-coding-agent");
 
 const { buildPreviewItems } = imagePreviewModule;
-const { getBase64DecodedByteLength } = await import(pathToFileURL(join(TEST_DIST_DIR, "src", "image-size.js")).href);
+const { getBase64DecodedByteLength } = (await import("../src/image-size.ts") as any);
 const {
   DEFAULT_TERMINAL_IMAGE_WIDTH_CELLS,
   resolveTerminalImageWidthCells,
@@ -134,13 +88,12 @@ const { hasGraphicalSession, readClipboardImage } = clipboardModule;
 const { discoverRecentImages, persistImageToRecentCache, loadRecentImage } = recentImagesModule;
 const { ensureCompleteSixelSequence } = sixelProtocolModule;
 const { registerInlineUserImagePreview } = inlineUserPreviewModule;
-const { InteractiveMode, UserMessageComponent } = codingAgentModule;
+const { InteractiveMode, UserMessageComponent } = codingAgentModule as any;
 
 const originalCwd = process.cwd();
 
-test.after(() => {
+afterAll(() => {
   setActiveTerminalImageSettingsCwd(originalCwd);
-  rmSync(TEST_DIST_DIR, { recursive: true, force: true });
 });
 
 test("buildPreviewItems honors project terminal.imageWidthCells overrides", async () => {
@@ -473,10 +426,10 @@ test("inline user preview schedules session patches and adds preview below lates
       this.chatContainer.children.push(Object.create(userMessagePrototype));
     };
     userMessagePrototype.render = () => ["base message"];
-    globalThis.setTimeout = (callback, delayMs) => {
+    globalThis.setTimeout = ((callback: any, delayMs: any) => {
       scheduled.push({ callback, delayMs });
       return { unref() {} };
-    };
+    }) as any;
 
     registerInlineUserImagePreview({ on: (event, handler) => handlers.set(event, handler) });
     await handlers.get("session_start")?.({}, { cwd: originalCwd });

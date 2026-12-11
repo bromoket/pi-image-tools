@@ -17,11 +17,14 @@
     "LICENSE"
   ],
   "scripts": {
-    "typecheck": "npx --yes -p typescript@5.7.3 tsc -p tsconfig.json --noEmit",
-    "build": "npm run typecheck",
-    "lint": "npm run typecheck",
-    "test": "node --test test/*.test.js test/providers/*.test.js",
-    "check": "npm run build && npm run test"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "bun run typecheck",
+    "lint": "bun run typecheck",
+    "test": "bun test",
+    "check": "bun run typecheck && bun run test",
+    "link-host": "bun scripts/link-host.ts",
+    "pretypecheck": "bun run link-host",
+    "pretest": "bun run link-host"
   },
   "keywords": [
     "pi-package",
@@ -50,7 +53,8 @@
     "url": "https://github.com/bromoket/pi-image-tools/issues"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20",
+    "bun": ">=1.3"
   },
   "publishConfig": {
     "access": "public"
@@ -72,6 +76,7 @@
     "ws": "8.21.0"
   },
   "devDependencies": {
-    "typescript": "^5.7.3"
+    "typescript": "5.9.3",
+    "@types/bun": "^1.3.0"
   }
 }

@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import test from "node:test";
+import { test, beforeEach, afterEach, afterAll } from "bun:test";
 
 import {
   detectCapabilities,
@@ -17,9 +14,6 @@ const requireFromHere = createRequire(import.meta.url);
 const PI_TUI_VERSION = requireFromHere("@earendil-works/pi-tui/package.json").version;
 
 const EXTENSION_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const TEST_DIST_DIR = join(EXTENSION_ROOT, ".test-warp-dist");
-const TSCONFIG_PATH = join(TEST_DIST_DIR, "tsconfig.test.json");
-const NPX_COMMAND = process.platform === "win32" ? (process.env.ComSpec || "cmd.exe") : "npx";
 const DISABLE_SIXEL_ENV = "PI_IMAGE_TOOLS_DISABLE_SIXEL";
 const FORCE_SIXEL_ENV = "PI_IMAGE_TOOLS_FORCE_SIXEL";
 
@@ -53,48 +47,12 @@ const WRAPPED_SIXEL_SEQUENCE = "\x1bPq\"1;1;1;1#0~~\x1b\\";
 
 // Capabilities that v0.79.7's detectCapabilities() returns for a Warp terminal
 // (TERM_PROGRAM === "warpterminal" || WARP_SESSION_ID || WARP_TERMINAL_SESSION_UUID).
-const WARP_CAPS = { images: "kitty", trueColor: true, hyperlinks: true };
+const WARP_CAPS: any = { images: "kitty", trueColor: true, hyperlinks: true };
 // Capabilities returned for any image-capable terminal once tmux wraps it:
 // image protocols are unreliable under tmux, so images are forced to null.
 const WARP_UNDER_TMUX_CAPS = { images: null, trueColor: true, hyperlinks: false };
 
-function compileTestModules() {
-  rmSync(TEST_DIST_DIR, { recursive: true, force: true });
-  mkdirSync(TEST_DIST_DIR, { recursive: true });
-  writeFileSync(
-    TSCONFIG_PATH,
-    `${JSON.stringify(
-      {
-        compilerOptions: {
-          target: "ES2022",
-          module: "ESNext",
-          moduleResolution: "Bundler",
-          noEmit: false,
-          noCheck: true,
-          outDir: TEST_DIST_DIR,
-          rootDir: EXTENSION_ROOT,
-          skipLibCheck: true,
-          resolveJsonModule: true,
-        },
-        include: ["../index.ts", "../src/**/*.ts"],
-        exclude: ["../node_modules", "../.test-warp-dist", "../test"],
-      },
-      null,
-      2,
-    )}\n`,
-    "utf-8",
-  );
 
-  const commandArgs =
-    process.platform === "win32"
-      ? ["/d", "/s", "/c", `npx --yes -p typescript@5.7.3 tsc -p ${TSCONFIG_PATH}`]
-      : ["--yes", "-p", "typescript@5.7.3", "tsc", "-p", TSCONFIG_PATH];
-
-  execFileSync(NPX_COMMAND, commandArgs, {
-    cwd: EXTENSION_ROOT,
-    stdio: "pipe",
-  });
-}
 
 function withEnv(overrides, run) {
   const previous = new Map();
@@ -104,7 +62,7 @@ function withEnv(overrides, run) {
     if (value === undefined) {
       delete process.env[key];
     } else {
-      process.env[key] = value;
+      process.env[key] = value as string;
     }
   }
 
@@ -115,7 +73,7 @@ function withEnv(overrides, run) {
       if (value === undefined) {
         delete process.env[key];
       } else {
-        process.env[key] = value;
+        process.env[key] = value as string;
       }
     }
   }
@@ -177,11 +135,10 @@ function linuxSixelProcessRunner(spy) {
   };
 }
 
-compileTestModules();
 
-const imagePreviewModule = await import(
-  pathToFileURL(join(TEST_DIST_DIR, "src", "image-preview.js")).href
-);
+const imagePreviewModule = (await import(
+  "../src/image-preview.ts"
+) as any);
 const { buildPreviewItems } = imagePreviewModule;
 
 // Probe whether the locally-resolved pi-tui supports Warp detection (added in
@@ -198,17 +155,16 @@ const warpSkipReason = WARP_DETECT_SUPPORTED
   ? false
   : `locally-resolved @earendil-works/pi-tui ${PI_TUI_VERSION} predates Warp detection (added in 0.79.7); Warp routing is covered via setCapabilities injection. Bump the devDependency to ^0.79.7 to enable end-to-end Warp detector assertions.`;
 
-test.beforeEach(() => {
+beforeEach(() => {
   resetCapabilitiesCache();
 });
 
-test.afterEach(() => {
+afterEach(() => {
   resetCapabilitiesCache();
 });
 
-test.after(() => {
+afterAll(() => {
   resetCapabilitiesCache();
-  rmSync(TEST_DIST_DIR, { recursive: true, force: true });
 });
 
 // ---------------------------------------------------------------------------
@@ -482,9 +438,8 @@ test("DISABLE_SIXEL override routes a non-image-capable terminal to native", asy
 // via setCapabilities injection, so these are additive end-to-end guards.
 // ---------------------------------------------------------------------------
 
-test(
+test.skipIf(Boolean(warpSkipReason))(
   "detectCapabilities recognizes Warp via TERM_PROGRAM=warpterminal (kitty graphics)",
-  { skip: warpSkipReason },
   () => {
     withTerminalEnv({ TERM_PROGRAM: "WarpTerminal" }, () => {
       resetCapabilitiesCache();
@@ -496,9 +451,8 @@ test(
   },
 );
 
-test(
+test.skipIf(Boolean(warpSkipReason))(
   "detectCapabilities recognizes Warp via WARP_SESSION_ID (kitty graphics)",
-  { skip: warpSkipReason },
   () => {
     withTerminalEnv({ WARP_SESSION_ID: "warp-session-1" }, () => {
       resetCapabilitiesCache();
@@ -510,9 +464,8 @@ test(
   },
 );
 
-test(
+test.skipIf(Boolean(warpSkipReason))(
   "detectCapabilities recognizes Warp via WARP_TERMINAL_SESSION_UUID (kitty graphics)",
-  { skip: warpSkipReason },
   () => {
     withTerminalEnv({ WARP_TERMINAL_SESSION_UUID: "00000000-0000-4000-8000-000000000000" }, () => {
       resetCapabilitiesCache();

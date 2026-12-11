@@ -1,22 +1,8 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import test from "node:test";
+import { test } from "bun:test";
 
-// attachment-tokens.ts has no host imports, so it compiles standalone.
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const OUT = join(ROOT, ".test-tokens-dist");
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(OUT, { recursive: true });
-writeFileSync(join(OUT, "tsconfig.json"), JSON.stringify({
-  compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "Bundler", outDir: ".", rootDir: "../src", skipLibCheck: true },
-  files: ["../src/attachment-tokens.ts"],
-}));
-execFileSync(process.platform === "win32" ? "npx.cmd" : "npx", ["--yes", "-p", "typescript@5.7.3", "tsc", "-p", join(OUT, "tsconfig.json")], { stdio: "pipe" });
-const tokens = await import(pathToFileURL(join(OUT, "attachment-tokens.js")).href);
-process.on("exit", () => rmSync(OUT, { recursive: true, force: true }));
+const tokens = (await import("../src/attachment-tokens.ts") as any);
 
 const img = name => ({ type: "image", data: name, mimeType: "image/png" });
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -56,7 +42,7 @@ test("segmentation: valid markers become one atomic segment; look-alikes stay or
 });
 
 test("instance wrapper: idempotent, per-instance, keeps the original segmentation otherwise", () => {
-  const make = () => ({ getText: () => "", segment: text => graphemes.segment(text) });
+  const make = () => ({ getText: () => "", segment: (text: string) => graphemes.segment(text) });
   const editor = make(), other = make();
   let ids = new Set([2]);
   assert.equal(tokens.installAtomicImageTokens(editor, () => ids), true);
@@ -70,7 +56,7 @@ test("instance wrapper: idempotent, per-instance, keeps the original segmentatio
 });
 
 test("focusedEditor: prefers getFocusedComponent, falls back to a focused editor child", () => {
-  const editor = { getText: () => "", segment: () => [], focused: true };
+  const editor: any = { getText: () => "", segment: () => [], focused: true };
   assert.equal(tokens.focusedEditor({ getFocusedComponent: () => editor }), editor);
   assert.equal(tokens.focusedEditor({ children: [{ children: [{ ...editor, focused: false }, editor] }] }), editor);
   assert.equal(tokens.focusedEditor(null), undefined);
@@ -84,7 +70,7 @@ test("styling: only live markers are coloured, visible text and width unchanged"
   assert.ok(styled[0].includes("\x1b[1;38;2;94;178;255m[Image #1]\x1b[22;39m"));
   assert.ok(!styled[0].includes("m[Image #4]"));
   assert.deepEqual(tokens.styleImageMarkers(lines, new Set()), lines);
-  const editor = { getText: () => "", segment: text => graphemes.segment(text), render: () => ["x [Image #3]"] };
+  const editor: any = { getText: () => "", segment: (text: string) => graphemes.segment(text), render: () => ["x [Image #3]"] };
   tokens.installAtomicImageTokens(editor, () => new Set([3]));
   assert.ok(editor.render(80)[0].includes("\x1b[1;38;2;94;178;255m[Image #3]"));
 });

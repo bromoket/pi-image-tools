@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import test from 'node:test';
+import { test } from "bun:test";
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 test('the private fork uses host-owned peers and cannot reinstall a second Pi runtime', () => {
   assert.equal(pkg.repository.url, 'git+https://github.com/bromoket/pi-image-tools.git');
