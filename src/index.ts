@@ -10,6 +10,7 @@ import { registerViewportImages } from "./viewport-images.js";
 import type { ClipboardImage, PasteContext } from "./types.js";
 import { DraftImages, imageMarker } from "./attachment-tokens.js";
 import { DraftPreviewWidget } from "./draft-preview.js";
+import { registerTreeRewindImages } from "./tree-rewind-images.js";
 
 /**
  * Above-editor widget: the draft image strip (§3). It also reaches the live editor instance through the
@@ -111,6 +112,12 @@ export default function imageToolsExtension(pi: ExtensionAPI): void {
   const logger = DebugLogger.create(config);
   registerViewportImages(pi, logger);
   const draft = new DraftImages();
+  registerTreeRewindImages(pi, (ctx, text, images) => {
+    draft.clear();
+    for (const image of images) draft.add(image);
+    ctx.ui.setEditorText(text);
+    mountDraftWidget(ctx.ui, draft, logger);
+  });
 
   logger.log("extension.initialize", {
     debug: config.debug,

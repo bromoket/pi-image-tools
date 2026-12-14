@@ -71,6 +71,10 @@ for every project, or `.pi/extensions/pi-image-tools` for one project. Pi discov
 3. Keep typing, paste more, move tokens around, or delete them. The strip follows the text.
 4. Send. The model receives the images in token order, and each one is previewed inline in the chat.
 
+To edit an earlier prompt, select its user message in `/tree`. With an empty composer, the text and images
+return as an editable draft with the same numbered tokens and previews. Older prompts without tokens get
+one per attachment. A draft already in the composer is left alone.
+
 ## 🖥️ Terminal and platform support
 
 **Previews** use Pi's own image support plus optional Sixel:
