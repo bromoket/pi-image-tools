@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- Selecting an earlier user message in `/tree` now restores its image attachments to an empty composer, not just its text. Existing image tokens keep their placement; older unmarked attachments and image-only prompts get numbered tokens. This does not change the original branch or overwrite a draft already in the composer.
+
 ## [1.7.0] - 2026-12-11
 
 ### Changed
