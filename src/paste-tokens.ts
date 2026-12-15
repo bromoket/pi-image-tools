@@ -41,15 +41,14 @@ export function pasteMarker(id: number, text: string): string {
   return lines > 1 ? `[paste #${id} +${lines} lines]` : `[paste #${id} ${text.length} chars]`;
 }
 
-const PASTE_MARKER_REGEX = /\[paste #(\d+)(?: (?:\+\d+ lines|\d+ chars))?\]/g;
+export const PASTE_MARKER_REGEX = /\[paste #(\d+)(?: (?:\+\d+ lines|\d+ chars))?\]/g;
 const PASTE_MARKER_ONLY = /^\[paste #\d+(?: (?:\+\d+ lines|\d+ chars))?\]$/;
 
 /** Colour live paste markers in rendered editor lines; a marker the cursor block splits is left as is. */
 export function stylePasteMarkers(lines: readonly string[], validIds: ReadonlySet<number>): string[] {
   if (validIds.size === 0) return [...lines];
-  return lines.map(line => line.includes("[paste #")
-    ? line.replace(PASTE_MARKER_REGEX, (full, id: string) => validIds.has(Number(id)) ? `${TOKEN_STYLE_ON}${full}${TOKEN_STYLE_OFF}` : full)
-    : line);
+  const style = (full: string, id: string) => validIds.has(Number(id)) ? `${TOKEN_STYLE_ON}${full}${TOKEN_STYLE_OFF}` : full;
+  return lines.map(line => line.includes("[paste #") ? line.replace(PASTE_MARKER_REGEX, style) : line);
 }
 
 /** The pi-tui Editor internals the wrapper relies on; anything else is left alone. */
@@ -60,6 +59,8 @@ interface PasteEditor {
   pastes: Map<number, string>;
   pasteCounter: number;
   lastWidth: number;
+  getText(): string;
+  submitValue?(): void;
 }
 
 export function isPasteEditor(value: unknown): value is PasteEditor {
@@ -68,6 +69,7 @@ export function isPasteEditor(value: unknown): value is PasteEditor {
     && typeof editor.handlePaste === "function"
     && typeof editor.insertTextAtCursorInternal === "function"
     && typeof editor.render === "function"
+    && typeof editor.getText === "function"
     && editor.pastes instanceof Map
     && typeof editor.pasteCounter === "number"
     && typeof editor.lastWidth === "number";
@@ -77,10 +79,23 @@ const installed = new WeakSet<object>();
 
 /**
  * Install on one editor instance. Idempotent; returns false when the editor is already wrapped or does not
- * have the pi-tui internals (then nothing changes and Pi's own threshold applies).
+ * have the pi-tui internals (then nothing changes and Pi's own threshold applies). `beforeSubmit` sees the text
+ * and paste store just before Pi expands the markers and submits (used to restore pastes on a rewind).
  */
-export function installPasteTokens(editor: unknown, rule: () => PasteCollapseRule | undefined): boolean {
+export function installPasteTokens(
+  editor: unknown,
+  rule: () => PasteCollapseRule | undefined,
+  beforeSubmit?: (text: string, pastes: ReadonlyMap<number, string>) => void,
+): boolean {
   if (!isPasteEditor(editor) || installed.has(editor)) return false;
+  const submitValue = editor.submitValue;
+  if (beforeSubmit && submitValue) {
+    const submit = submitValue.bind(editor);
+    editor.submitValue = () => {
+      beforeSubmit(editor.getText(), editor.pastes);
+      submit();
+    };
+  }
   const handlePaste = editor.handlePaste.bind(editor);
   const insert = editor.insertTextAtCursorInternal.bind(editor);
   const render = editor.render.bind(editor);

@@ -16,6 +16,7 @@ import { getCapabilities, getCellDimensions, getImageDimensions, Image } from "@
 
 import { focusedEditor, installAtomicImageTokens, referencedIds, type DraftImage, type DraftImages } from "./attachment-tokens.js";
 import { installPasteTokens, type PasteCollapseRule } from "./paste-tokens.js";
+import { applyPendingRewind, isRestorableEditor, recordSubmittedPastes } from "./rewind-drafts.js";
 import type { DebugLogger } from "./debug-logger.js";
 import { getErrorMessage } from "./errors.js";
 import { kittyCellSize, labelLine, layoutDraftPreview, type DraftPreviewSlot } from "./draft-preview-layout.js";
@@ -65,7 +66,9 @@ export class DraftPreviewWidget implements Component {
     const editor = focusedEditor(this.tui);
     // Every frame: whichever editor is focused now (Pi's, Atelier's, or after a swap) gets atomic tokens.
     if (installAtomicImageTokens(editor, () => this.draft.validIds())) this.options.logger?.log("tokens.installed", {});
-    if (installPasteTokens(editor, () => this.options.pasteCollapse || undefined)) this.options.logger?.log("paste_tokens.installed", {});
+    if (installPasteTokens(editor, () => this.options.pasteCollapse || undefined, recordSubmittedPastes)) this.options.logger?.log("paste_tokens.installed", {});
+    // Before the editor draws this frame: finish a rewound draft once the editor holds the restored text.
+    if (applyPendingRewind(isRestorableEditor(editor) ? editor : undefined)) this.options.logger?.log("rewind.restored", {});
     if (this.draft.size === 0) return [];
 
     const text = (editor as { getText?: () => string } | undefined)?.getText?.();

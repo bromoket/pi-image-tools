@@ -6,6 +6,8 @@
 - Compact text pastes: a paste that takes three or more rows at the composer's width, or a single line that wraps, becomes Pi's own `[paste #N …]` marker instead of only pastes above 10 lines or 1,000 characters. Live paste markers are drawn in the image-token accent colour. Pi's cleaning, submit-time expansion, undo and one-key deletion are reused unchanged; `pasteCollapse` in the configuration tunes or turns it off.
 
 ### Fixed
+- Rewinding with `/fork` (or double Escape set to fork) lost the selected message's images: the markers came back as plain text and the message was resent without them. Pi reloads extensions for the new session and writes the text only after `session_start`, so the draft now crosses the reload and its images are queued before Pi's write; markers for unmarked attachments are added once the composer holds the text Pi restored.
+- Rewinding to a message sent with pasted text (`/tree` or `/fork`) now restores each paste as its `[paste #N …]` marker instead of dumping the expanded block into the composer. The editor records which pastes a submitted text referenced; the restore reuses Pi's paste store, so expansion on submit, undo and one-key deletion are unchanged. Only messages sent in the running Pi process are known; after a restart a rewound paste comes back expanded, as before.
 - Selecting an earlier user message in `/tree` now restores its image attachments to an empty composer, not just its text. Existing image tokens keep their placement; older unmarked attachments and image-only prompts get numbered tokens. This does not change the original branch or overwrite a draft already in the composer.
 
 ## [1.7.0] - 2026-12-11
