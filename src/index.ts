@@ -11,7 +11,7 @@ import { registerViewportImages } from "./viewport-images.js";
 import type { ClipboardImage, PasteContext } from "./types.js";
 import { DraftImages, imageMarker } from "./attachment-tokens.js";
 import { DraftPreviewWidget } from "./draft-preview.js";
-import { registerTreeRewindImages } from "./tree-rewind-images.js";
+import { registerRewindDrafts, takeForkDraft } from "./rewind-drafts.js";
 
 /**
  * Above-editor widget: the draft image strip (§3). It also reaches the live editor instance through the
@@ -116,7 +116,7 @@ export default function imageToolsExtension(pi: ExtensionAPI): void {
   const logger = DebugLogger.create(config);
   registerViewportImages(pi, logger);
   const draft = new DraftImages();
-  registerTreeRewindImages(pi, (ctx, text, images) => {
+  registerRewindDrafts(pi, (ctx, text, images) => {
     draft.clear();
     for (const image of images) draft.add(image);
     ctx.ui.setEditorText(text);
@@ -128,12 +128,15 @@ export default function imageToolsExtension(pi: ExtensionAPI): void {
     pasteImageShortcutsConfigured: config.shortcuts.pasteImage !== undefined,
   });
 
-  pi.on("session_start", async (_event, ctx) => {
+  pi.on("session_start", async (event, ctx) => {
     try {
       const { setActiveTerminalImageSettingsCwd } = await import("./terminal-image-width.js");
       setActiveTerminalImageSettingsCwd(ctx.cwd);
       await ensurePreviewRegistrations(pi, logger);
       draft.clear();
+      // A fork's draft crosses the extension reload; Pi writes its text into the editor after this event.
+      const forked = event.reason === "fork" && ctx.hasUI ? takeForkDraft(event.previousSessionFile) : undefined;
+      for (const image of forked?.images ?? []) draft.add(image);
       if (ctx.hasUI) {
         mountDraftWidget(ctx.ui, draft, logger);
       }
