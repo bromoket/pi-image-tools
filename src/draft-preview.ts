@@ -15,6 +15,7 @@ import type { Component, TUI } from "@earendil-works/pi-tui";
 import { getCapabilities, getCellDimensions, getImageDimensions, Image } from "@earendil-works/pi-tui";
 
 import { focusedEditor, installAtomicImageTokens, referencedIds, type DraftImage, type DraftImages } from "./attachment-tokens.js";
+import { installPasteTokens, type PasteCollapseRule } from "./paste-tokens.js";
 import type { DebugLogger } from "./debug-logger.js";
 import { getErrorMessage } from "./errors.js";
 import { kittyCellSize, labelLine, layoutDraftPreview, type DraftPreviewSlot } from "./draft-preview-layout.js";
@@ -46,6 +47,8 @@ const thumbnails = new WeakMap<DraftImage, Thumbnail>();
 
 export interface DraftPreviewOptions {
   logger?: DebugLogger;
+  /** Compact smaller text pastes into markers; `false` keeps Pi's own threshold (markers are still coloured). */
+  pasteCollapse?: PasteCollapseRule | false;
   resize?: () => Promise<ResizeFn>;
 }
 
@@ -62,6 +65,7 @@ export class DraftPreviewWidget implements Component {
     const editor = focusedEditor(this.tui);
     // Every frame: whichever editor is focused now (Pi's, Atelier's, or after a swap) gets atomic tokens.
     if (installAtomicImageTokens(editor, () => this.draft.validIds())) this.options.logger?.log("tokens.installed", {});
+    if (installPasteTokens(editor, () => this.options.pasteCollapse || undefined)) this.options.logger?.log("paste_tokens.installed", {});
     if (this.draft.size === 0) return [];
 
     const text = (editor as { getText?: () => string } | undefined)?.getText?.();

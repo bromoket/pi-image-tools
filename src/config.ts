@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { KeyId } from "@earendil-works/pi-tui";
+import { DEFAULT_PASTE_COLLAPSE, type PasteCollapseRule } from "./paste-tokens.js";
 
 const CONFIG_FILE_NAME = "config.json";
 const AGENT_CONFIG_FILE_NAME = "pi-image-tools.json";
@@ -19,6 +20,8 @@ export interface ImageToolsConfig {
   enabled: boolean;
   debug: boolean;
   shortcuts: ImageToolsShortcutConfig;
+  /** Compact pasted text into a marker; `false` keeps Pi's own threshold only. */
+  pasteCollapse: PasteCollapseRule | false;
 }
 
 export interface LoadImageToolsConfigOptions {
@@ -70,6 +73,37 @@ function parseBoolean(value: unknown, property: string, path: string, defaultVal
   }
 
   return value;
+}
+
+function parseMinRows(value: unknown, property: string, path: string, defaultValue: number): number {
+  if (value === undefined) {
+    return defaultValue;
+  }
+
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 2) {
+    throw new Error(`Invalid pi-image-tools config at ${formatConfigPath(path, property)}: expected an integer of at least 2.`);
+  }
+
+  return value;
+}
+
+function parsePasteCollapse(value: unknown, path: string): PasteCollapseRule | false {
+  if (value === undefined) {
+    return { ...DEFAULT_PASTE_COLLAPSE };
+  }
+
+  if (!isRecord(value)) {
+    throw new Error(`Invalid pi-image-tools config at ${formatConfigPath(path, "pasteCollapse")}: expected an object.`);
+  }
+
+  if (!parseBoolean(value.enabled, "pasteCollapse.enabled", path, true)) {
+    return false;
+  }
+
+  return {
+    minRows: parseMinRows(value.minRows, "pasteCollapse.minRows", path, DEFAULT_PASTE_COLLAPSE.minRows),
+    singleLineMinRows: parseMinRows(value.singleLineMinRows, "pasteCollapse.singleLineMinRows", path, DEFAULT_PASTE_COLLAPSE.singleLineMinRows),
+  };
 }
 
 function normalizeShortcut(value: unknown, property: string, path: string): KeyId {
@@ -153,6 +187,7 @@ function parseConfig(rawConfig: unknown, path: string, platform: NodeJS.Platform
     debug: parseBoolean(rawConfig.debug, "debug", path),
     enabled: parseBoolean(rawConfig.enabled, "enabled", path, true),
     shortcuts: parseShortcutConfig(rawConfig.shortcuts, path, platform),
+    pasteCollapse: parsePasteCollapse(rawConfig.pasteCollapse, path),
   };
 }
 
@@ -163,6 +198,7 @@ export function loadImageToolsConfig(path = getConfigPath(), options: LoadImageT
       enabled: true,
       debug: false,
       shortcuts: getDefaultShortcutConfig(platform),
+      pasteCollapse: { ...DEFAULT_PASTE_COLLAPSE },
     };
   }
 

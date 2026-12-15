@@ -122,7 +122,7 @@ export function mergeImageMarkers(base: Iterable<TextSegment>, text: string, val
 }
 
 /** Accent for live tokens (truecolor sky blue, bold); ANSI is zero-width, so wrapping/cursor maths are unchanged. */
-const TOKEN_STYLE_ON = "\x1b[1;38;2;94;178;255m", TOKEN_STYLE_OFF = "\x1b[22;39m";
+export const TOKEN_STYLE_ON = "\x1b[1;38;2;94;178;255m", TOKEN_STYLE_OFF = "\x1b[22;39m";
 
 /**
  * Colour valid markers in rendered editor lines. A marker interrupted by other escapes (e.g. the cursor
