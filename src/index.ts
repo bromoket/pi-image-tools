@@ -1,6 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import { loadImageToolsConfig } from "./config.js";
+import { DEFAULT_PASTE_COLLAPSE, type PasteCollapseRule } from "./paste-tokens.js";
 import { DebugLogger } from "./debug-logger.js";
 import { getErrorMessage } from "./errors.js";
 import { assertImageWithinByteLimit } from "./image-size.js";
@@ -25,8 +26,10 @@ type WidgetUi = Pick<PasteContext["ui"], "setWidget">;
  * to the end, so registering on every paste keeps the strip directly above the composer, below the
  * capability/status line.
  */
+let pasteCollapse: PasteCollapseRule | false = { ...DEFAULT_PASTE_COLLAPSE };
+
 function mountDraftWidget(ui: WidgetUi, draft: DraftImages, logger: DebugLogger): void {
-  ui.setWidget(DRAFT_WIDGET_KEY, (tui) => new DraftPreviewWidget(tui, draft, { logger }), { placement: "aboveEditor" });
+  ui.setWidget(DRAFT_WIDGET_KEY, (tui) => new DraftPreviewWidget(tui, draft, { logger, pasteCollapse }), { placement: "aboveEditor" });
 }
 
 type ClipboardModule = typeof import("./clipboard.js");
@@ -109,6 +112,7 @@ export default function imageToolsExtension(pi: ExtensionAPI): void {
   if (!config.enabled) {
     return;
   }
+  pasteCollapse = config.pasteCollapse;
   const logger = DebugLogger.create(config);
   registerViewportImages(pi, logger);
   const draft = new DraftImages();

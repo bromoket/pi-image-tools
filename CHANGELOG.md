@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Compact text pastes: a paste that takes three or more rows at the composer's width, or a single line that wraps, becomes Pi's own `[paste #N …]` marker instead of only pastes above 10 lines or 1,000 characters. Live paste markers are drawn in the image-token accent colour. Pi's cleaning, submit-time expansion, undo and one-key deletion are reused unchanged; `pasteCollapse` in the configuration tunes or turns it off.
+
 ### Fixed
 - Selecting an earlier user message in `/tree` now restores its image attachments to an empty composer, not just its text. Existing image tokens keep their placement; older unmarked attachments and image-only prompts get numbered tokens. This does not change the original branch or overwrite a draft already in the composer.
 

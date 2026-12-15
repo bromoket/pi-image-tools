@@ -32,6 +32,7 @@ a live thumbnail strip above the composer, and fast inline previews that stay pu
 |---|---|---|
 | 📋 | **Paste what you see** | One shortcut attaches the clipboard image. If the clipboard holds text instead, it pastes the text, so the shortcut is safe to use for everything. |
 | 🔢 | **Numbered atomic tokens** | Each image becomes an `[Image #N]` token drawn in an accent colour. The cursor treats it as one character; Backspace removes token *and* image; undo brings both back. |
+| 📝 | **Compact text pastes** | A paste that would take three or more rows, or a single line that wraps, becomes Pi's `[paste #N +L lines]` / `[paste #N C chars]` marker in the same accent colour. One Backspace removes it, and the full text is sent with your message. |
 | 🎞️ | **Draft image strip** | Thumbnails of every image in the current draft, side by side with their labels, directly above the composer. Delete a token and its thumbnail goes; overflow shows `+N more`. |
 | 🎯 | **Images follow their tokens** | Delete `[Image #1]` from three and the model receives exactly #2 and #3, renumbered to match what it sees. |
 | ⚡ | **Fast inline previews** | Sent images render inline in the chat. Image objects and rendered lines are cached per width, and oversized images are downscaled once in Pi's worker, so scrolling does not re-upload pixels. |
@@ -116,6 +117,11 @@ Configuration lives at the agent-directory root, so package updates never erase 
     "pasteImage": ["ctrl+alt+v"],
     "avoidBuiltinConflicts": true,
     "suppressBuiltinConflictWarnings": true
+  },
+  "pasteCollapse": {
+    "enabled": true,
+    "minRows": 3,
+    "singleLineMinRows": 2
   }
 }
 ```
@@ -127,6 +133,9 @@ Configuration lives at the agent-directory root, so package updates never erase 
 | `shortcuts.pasteImage` | platform default | One shortcut or a list; `[]` disables the shortcut. |
 | `shortcuts.avoidBuiltinConflicts` | `true` | Skip any configured shortcut that Pi already uses. |
 | `shortcuts.suppressBuiltinConflictWarnings` | `true` | Same mechanism, for silencing Pi's startup conflict warning. |
+| `pasteCollapse.enabled` | `true` | Collapse smaller text pastes into a marker. `false` keeps Pi's own rule only (above 10 lines or 1,000 characters); markers are still coloured. |
+| `pasteCollapse.minRows` | `3` | Collapse a paste that takes at least this many rows at the composer's width (integer, at least 2). |
+| `pasteCollapse.singleLineMinRows` | `2` | Collapse a single-line paste once it wraps to this many rows (integer, at least 2). |
 
 A `config.json` in the package directory is still read as a legacy fallback. Changes apply on the next
 start or `/reload`.
